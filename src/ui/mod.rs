@@ -2667,7 +2667,8 @@ impl eframe::App for App {
         if !files.is_empty() {
             self.upload_files(files);
         }
-        if let Some(tracks) = self.local_imported.lock().unwrap().take() {
+        let imported_local = self.local_imported.lock().unwrap().take();
+        if let Some(tracks) = imported_local {
             for track in tracks {
                 if !self.own_files.iter().any(|saved| saved.id == track.id) {
                     self.own_files.push(track);
