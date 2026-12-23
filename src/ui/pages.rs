@@ -4148,6 +4148,21 @@ fn settings_appearance(app: &mut App, ui: &mut Ui) {
             toggle(ui, &mut app.quality_badge, tr!("settings-quality-badge"));
         });
         divider(ui);
+        setting_row(ui, tr!("settings-now-playing-layout"), Some(tr!("settings-now-playing-layout-desc")), |ui| {
+            let labels = [tr!("settings-now-playing-original"), tr!("settings-now-playing-stacked"), tr!("settings-now-playing-columns")];
+            let current = labels.get(app.np_layout as usize).copied().unwrap_or(labels[0]);
+            let btn = dropdown_button(ui, current, 210.0, tr!("settings-now-playing-layout"));
+            widgets::menu_popup(&btn).show(|ui| {
+                widgets::menu_body(ui, 230.0);
+                for (index, label) in labels.iter().enumerate() {
+                    if option_row(ui, label, app.np_layout as usize == index).clicked() {
+                        app.np_layout = index as u8;
+                        ui.close();
+                    }
+                }
+            });
+        });
+        divider(ui);
         setting_row(ui, tr!("settings-centered-search-bar"), Some(tr!("settings-centered-search-bar-desc")), |ui| {
             toggle(ui, &mut app.centered_search_bar, tr!("settings-centered-search-bar"));
         });
