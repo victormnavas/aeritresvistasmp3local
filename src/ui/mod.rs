@@ -164,7 +164,7 @@ pub use mini::{init_pill, set_hwnd as set_mini_hwnd};
 
 /// Settings › General › Window › Open on: the pages the app can start on, as saved and
 /// as listed.
-pub(super) const START_PAGES: [(&str, Page); 11] = [
+pub(super) const START_PAGES: [(&str, Page); 12] = [
     ("home", Page::Home),
     ("explore", Page::Explore),
     ("library", Page::Library(LibTab::Playlists)),
@@ -175,6 +175,7 @@ pub(super) const START_PAGES: [(&str, Page); 11] = [
     ("podcasts", Page::Library(LibTab::Podcasts)),
     ("history", Page::Library(LibTab::History)),
     ("uploads", Page::Library(LibTab::Uploads)),
+    ("own-files", Page::Library(LibTab::OwnFiles)),
     ("downloads", Page::Library(LibTab::Downloads)),
 ];
 
@@ -201,7 +202,7 @@ fn start_choice(saved: &str) -> Page {
 fn start_page(choice: &Page, logged_in: bool, podcasts: bool) -> Page {
     match choice {
         Page::Library(LibTab::Podcasts) if !podcasts => Page::Home,
-        Page::Library(t) if !logged_in && *t != LibTab::Downloads => Page::Home,
+        Page::Library(t) if !logged_in && !matches!(*t, LibTab::Downloads | LibTab::OwnFiles) => Page::Home,
         p => p.clone(),
     }
 }
