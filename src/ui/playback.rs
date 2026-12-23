@@ -1086,7 +1086,7 @@ impl App {
         if self.mini.busy() {
             self.mini.lyrics_on()
         } else {
-            self.np_open && (self.np_tab == super::NpTab::Lyrics || self.shown_video().is_some())
+            self.np_open && (self.np_tab == super::NpTab::Lyrics || self.np_layout != 0 || self.shown_video().is_some())
         }
     }
 
