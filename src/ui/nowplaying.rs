@@ -836,15 +836,9 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
             NpTab::Comments => super::comments::panel(app, &mut middle_ui),
             NpTab::UpNext | NpTab::Art => {}
         }
-        if app.np_tab != NpTab::UpNext {
-            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
-            queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
-            super::shell::queue_list(app, &mut queue_ui, "np");
-        } else {
-            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
-            queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
-            super::shell::queue_list(app, &mut queue_ui, "np");
-        }
+        let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
+        queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
+        super::shell::queue_list(app, &mut queue_ui, "np");
         return;
     }
     let PanelMotion { tab: panel_tab, p, panel_vis, art_vis } = panel_motion(app, ui.ctx(), &track.id, no_lyrics, now);
