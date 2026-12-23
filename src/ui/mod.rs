@@ -3169,7 +3169,7 @@ impl eframe::App for App {
                     egui::pos2(screen.right() - w * lyrics_drawer, screen.top()),
                     egui::vec2(w, screen.height() - self.bar_height()),
                 );
-                let area = egui::Area::new(egui::Id::new("home-lyrics-drawer"))
+                let area = egui::Area::new(egui::IdSalt::new("home-lyrics-drawer").into())
                     .order(egui::Order::Middle)
                     .constrain(false)
                     .fixed_pos(r.min);
@@ -3194,7 +3194,7 @@ impl eframe::App for App {
                     egui::pos2(r.left() - 3.0, r.top() + titlebar::HEIGHT),
                     egui::pos2(r.left() + 4.0, r.bottom()),
                 );
-                egui::Area::new(egui::Id::new("home-lyrics-resize"))
+                egui::Area::new(egui::IdSalt::new("home-lyrics-resize").into())
                     .order(egui::Order::Middle)
                     .fixed_pos(edge.min)
                     .show(&ctx, |ui| {
