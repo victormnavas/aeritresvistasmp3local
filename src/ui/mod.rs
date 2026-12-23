@@ -2155,6 +2155,7 @@ impl App {
                 None
             }
             // On this computer: no request, and the files are read again on each visit.
+            Page::Library(LibTab::OwnFiles) => None,
             Page::Library(LibTab::Downloads) => {
                 self.read_downloads();
                 self.all_downloaded.clear();
@@ -2174,7 +2175,7 @@ impl App {
             Page::Library(LibTab::Uploads) => self.uploads.is_some(),
             Page::Library(LibTab::Songs) => self.opened(LIKED_MUSIC).is_some(),
             Page::Library(LibTab::Saved) => self.opened(LIBRARY_SONGS).is_some(),
-            Page::Library(LibTab::Downloads) => true,
+            Page::Library(LibTab::Downloads | LibTab::OwnFiles) => true,
             Page::Library(_) => self.library.is_some(),
             _ => false,
         };
