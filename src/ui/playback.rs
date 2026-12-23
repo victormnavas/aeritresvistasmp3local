@@ -364,7 +364,7 @@ impl App {
     /// doesn't (Home's Listen again), and the media controls, Discord, scrobbles and the
     /// animated cover all go by it. Once a play; not a video, which has no album.
     pub(super) fn ask_album(&mut self) {
-        let Some(t) = self.current().filter(|t| t.album.is_none() && !t.has_video()) else { return };
+        let Some(t) = self.current().filter(|t| t.album.is_none() && !t.has_video() && !t.id.starts_with("local:")) else { return };
         if self.album_asked.as_deref() == Some(t.id.as_str()) {
             return;
         }
