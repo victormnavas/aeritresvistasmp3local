@@ -2386,7 +2386,7 @@ pub(super) fn video_frame(app: &mut App, ctx: &egui::Context, track: &crate::mod
 
 // ------------------------------------------------------------------ lyrics
 
-pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, alignment: u8) {
+pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, centered: bool) {
     // Lent out for the frame rather than cloned (the drawing needs `app` mutably).
     let Some((id, set)) = app.lyrics.take() else {
         ui.add_space(rect.height() * 0.35);
@@ -2409,7 +2409,7 @@ pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, ali
         if lyrics.sync == Sync::None {
             plain_lyrics(app, ui, panel, &id, lyrics);
         } else {
-            synced(app, ui, panel, &id, lyrics, now, alignment == 1);
+            synced(app, ui, panel, &id, lyrics, now, centered);
         }
     } else {
         ui.add_space(rect.height() * 0.4);
