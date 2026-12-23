@@ -934,6 +934,17 @@ impl App {
 
     /// Now playing on its lyrics, or, on them already, on its art (L and the lyrics button).
     /// It stays open, as for Q, so full screen stays too.
+    pub(super) fn toggle_home_lyrics(&mut self) {
+        if self.current().is_none() || self.no_lyrics() {
+            return;
+        }
+        self.home_lyrics_open = !self.home_lyrics_open;
+        if self.home_lyrics_open {
+            self.queue_open = false;
+            self.np_open = false;
+        }
+    }
+
     pub(super) fn toggle_lyrics(&mut self) {
         if self.current().is_none() {
             return;
@@ -942,6 +953,7 @@ impl App {
         if self.np_open && self.np_tab == NpTab::Lyrics && !self.no_lyrics() {
             self.np_tab = NpTab::Art;
         } else {
+            self.home_lyrics_open = false;
             (self.np_open, self.np_tab) = (true, NpTab::Lyrics);
         }
     }
