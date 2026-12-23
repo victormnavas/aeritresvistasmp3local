@@ -2386,7 +2386,7 @@ pub(super) fn video_frame(app: &mut App, ctx: &egui::Context, track: &crate::mod
 
 // ------------------------------------------------------------------ lyrics
 
-pub(super) pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _centered: bool) {
+pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _centered: bool) {
     // The alignment is a listener preference shared by Home and Now Playing.
     let alignment = app.lyrics_alignment;
     ui.horizontal(|ui| {
