@@ -2234,7 +2234,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
                     app.import_local_files(ui.ctx());
                 }
-                if pill(ui, "Añadir carpeta", Some(icon::FOLDER), false).clicked() {
+                if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
                     app.import_local_folder(ui.ctx());
                 }
                 if !app.own_files.is_empty() {
