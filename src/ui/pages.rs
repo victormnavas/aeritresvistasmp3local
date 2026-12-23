@@ -2234,6 +2234,9 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
                     app.import_local_files(ui.ctx());
                 }
+                if pill(ui, "Añadir carpeta", Some(icon::FOLDER), false).clicked() {
+                    app.import_local_folder(ui.ctx());
+                }
                 if !app.own_files.is_empty() {
                     if pill(ui, crate::tr!("ui-play"), Some(icon::PLAY), false).clicked() {
                         app.actions.push(play_all(&app.find, &app.page, &app.own_files));
