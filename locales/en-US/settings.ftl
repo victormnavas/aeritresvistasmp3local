@@ -752,3 +752,10 @@ settings-sing-none = Not downloaded
 settings-sing-remove = Remove
 settings-sing-removed = Removed Sing's download
 settings-sing-remove-failed = Couldn't remove all of Sing's download: { $error }
+
+
+settings-now-playing-layout = Now playing layout
+settings-now-playing-layout-desc = Choose the original view or an arrangement with the cover, synchronized lyrics and queue visible together. Alternative layouts appear in wide windows.
+settings-now-playing-original = Original
+settings-now-playing-stacked = Cover, lyrics and queue
+settings-now-playing-columns = Three columns
