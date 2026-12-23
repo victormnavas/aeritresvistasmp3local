@@ -2637,7 +2637,7 @@ fn plain_lyrics(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyric
                 resp
             } else {
                 let label = egui::Label::new(egui::RichText::new(text).font(font).color(color))
-                    .halign(match alignment { 1 => egui::Align::Center, 2 => egui::Align::RIGHT, _ => egui::Align::LEFT })
+                    .halign(match alignment { 1 => egui::Align::Center, 2 => egui::Align::Max, _ => egui::Align::Min })
                     .sense(Sense::CLICK);
                 ui.add(label)
             };
