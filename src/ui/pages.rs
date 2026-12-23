@@ -4149,7 +4149,7 @@ fn settings_appearance(app: &mut App, ui: &mut Ui) {
         });
         divider(ui);
         setting_row(ui, tr!("settings-now-playing-layout"), Some(tr!("settings-now-playing-layout-desc")), |ui| {
-            let labels = [tr!("settings-now-playing-original"), tr!("settings-now-playing-stacked"), tr!("settings-now-playing-columns")];
+            let labels = [tr!("settings-now-playing-original"), tr!("settings-now-playing-columns")];
             let current = labels.get(app.np_layout as usize).copied().unwrap_or(labels[0]);
             let btn = dropdown_button(ui, current, 210.0, tr!("settings-now-playing-layout"));
             widgets::menu_popup(&btn).show(|ui| {
