@@ -2386,7 +2386,18 @@ pub(super) fn video_frame(app: &mut App, ctx: &egui::Context, track: &crate::mod
 
 // ------------------------------------------------------------------ lyrics
 
-pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, centered: bool) {
+pub(super) pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _centered: bool) {
+    // The alignment is a listener preference shared by Home and Now Playing.
+    let alignment = app.lyrics_alignment;
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Lyrics alignment").color(theme::text_dim()).size(12.0));
+        for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
+            if ui.selectable_label(alignment == value, label).clicked() {
+                app.lyrics_alignment = value;
+            }
+        }
+    });
+    let rect = Rect::from_min_max(pos2(rect.left(), rect.top() + 26.0), rect.max);
     // Lent out for the frame rather than cloned (the drawing needs `app` mutably).
     let Some((id, set)) = app.lyrics.take() else {
         ui.add_space(rect.height() * 0.35);
@@ -2407,9 +2418,9 @@ pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, cen
     if let Some(lyrics) = chosen {
         let panel = Rect::from_min_max(rect.min, pos2(rect.right(), rect.bottom() - 4.0));
         if lyrics.sync == Sync::None {
-            plain_lyrics(app, ui, panel, &id, lyrics);
+            plain_lyrics(app, ui, panel, &id, lyrics, alignment);
         } else {
-            synced(app, ui, panel, &id, lyrics, now, centered);
+            synced(app, ui, panel, &id, lyrics, now, alignment);
         }
     } else {
         ui.add_space(rect.height() * 0.4);
@@ -2492,10 +2503,10 @@ pub(super) fn hash_roman(roman: &[Option<karaoke::Roman<'_>>], h: &mut impl std:
     }
 }
 
-fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now: f64, narrow: bool) {
+fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now: f64, alignment: u8) {
     let style = app.lyric_prefs.style(app.look());
     let accent = app.accent_color();
-    let centered = narrow;
+    let centered = alignment == 1;
     let playing = app.playing();
     // Audible position: the device plays what the player hands it a buffer later.
     let pos = app.audio.status.position_smooth().as_secs_f64() - app.audio.status.lyric_latency().as_secs_f64();
@@ -2518,7 +2529,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
         trans.hash(&mut h);
         h.finish()
     };
-    let own = karaoke::Own { scale: app.lyric_prefs.text_scale, weight: app.lyric_prefs.weight, deco_scale: app.lyric_prefs.deco_scale, ..Default::default() };
+    let own = karaoke::Own { scale: app.lyric_prefs.text_scale, weight: app.lyric_prefs.weight, deco_scale: app.lyric_prefs.deco_scale, right_aligned: alignment == 2, ..Default::default() };
     let fullscreen = app.fullscreen;
     let glass_chip = app.look().app.glass.instrumental;
     let quick_scroll = app.quick_lyric_scroll;
@@ -2594,7 +2605,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
     }
 }
 
-fn plain_lyrics(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics) {
+fn plain_lyrics(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, alignment: u8) {
     let extras = matching_extras(app.lyrics_extras.as_ref(), id, lyrics, app.lyric_prefs.target_for(lyrics.language.as_deref()));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     let mut copied = None;
@@ -2617,11 +2628,18 @@ fn plain_lyrics(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyric
                 let g = super::widgets::galley_wrapped(ui, text, font, color, width, usize::MAX);
                 // Right-click only: no Tab stop, as there's nothing for a key to do.
                 let (r, resp) = ui.allocate_exact_size(vec2(width, g.size().y), Sense::CLICK);
-                let x = if crate::bidi::rtl_base(text) { r.right() - g.size().x } else { r.left() };
+                let x = match (alignment, crate::bidi::rtl_base(text)) {
+                    (1, _) => r.center().x - g.size().x * 0.5,
+                    (2, false) | (0, true) => r.right() - g.size().x,
+                    _ => r.left(),
+                };
                 ui.painter().galley(pos2(x, r.top()), g, color);
                 resp
             } else {
-                ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(color)).sense(Sense::CLICK))
+                let label = egui::Label::new(egui::RichText::new(text).font(font).color(color))
+                    .halign(match alignment { 1 => egui::Align::Center, 2 => egui::Align::RIGHT, _ => egui::Align::LEFT })
+                    .sense(Sense::CLICK);
+                ui.add(label)
             };
             copied = karaoke::copy_menu(&resp, lyrics, i).or(copied);
             ui.add_space(size * 0.25);
