@@ -1141,13 +1141,9 @@ fn build_block(fonts: &mut FontsView<'_>, cfg: &Cfg, l: &Line, index: usize, wid
     let em = cfg.size;
     let rtl = crate::bidi::rtl_base(&l.text);
     let own = if cfg.right_aligned { Align::Right } else if cfg.centered { Align::Center } else { Align::Left };
-    let align = match (cfg.agent_align, agent) {
-        (AgentAlign::Stock, Some("v2" | "v3")) => Align::Right,
-        (AgentAlign::Stock, Some("v1000")) => Align::Center,
-        (AgentAlign::OnlyV1Left, Some("v1") | None) => Align::Left,
-        (AgentAlign::OnlyV1Left, Some(_)) => Align::Right,
-        _ => own,
-    };
+    // The listener's explicit alignment preference takes precedence over provider-specific
+    // singer placement; right-to-left scripts are mirrored just below.
+    let align = own;
     // Right-to-left lines start on the right (and the second singer's on the left).
     let align = match align {
         Align::Left if rtl => Align::Right,
