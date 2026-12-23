@@ -1023,6 +1023,14 @@ impl App {
     /// Lyrics, SponsorBlock segments and the "Most replayed" graph for `playing`, which
     /// timing is its own.
     pub(super) fn refresh_lyrics(&mut self, playing: Track) {
+        if playing.id.starts_with("local:") {
+            self.lyrics = None;
+            self.lyrics_custom = false;
+            self.lyrics_extras = None;
+            self.extras_asked = None;
+            self.segments = None;
+            return;
+        }
         self.want_lyrics(playing);
         self.segments = None;
         self.request_segments();
@@ -1123,7 +1131,7 @@ impl App {
     /// coming in goes first.
     pub(super) fn top_up(&mut self) {
         if self.autoplay && self.radio_pending.is_none() && !self.jam.guest() && self.queue.fill.is_none() && self.queue.at_end() && self.queue.repeat != Repeat::All
-            && let Some(t) = self.current().cloned()
+            && let Some(t) = self.current().filter(|t| !t.id.starts_with("local:")).cloned()
         {
             self.ask_radio(t, None);
             self.radio_top_up = Some(self.radio_asks);
@@ -1209,7 +1217,7 @@ impl App {
             return;
         }
         let repeat_one = self.repeats_one();
-        let Some(track) = self.gapless_next(repeat_one).cloned() else { return };
+        let Some(track) = self.gapless_next(repeat_one).filter(|t| !t.id.starts_with("local:")).cloned() else { return };
         // To play as its music video: that's what is staged. One to start partway in opens
         // there when this song ends.
         let video = self.look_up_video_ahead(&track);
@@ -1575,7 +1583,7 @@ impl App {
         if self.resume_at.is_some() {
             return;
         }
-        let Some(t) = self.queue.upcoming().filter(|t| self.staged.as_ref().is_none_or(|s| s.track.id != t.id)).cloned() else { return };
+        let Some(t) = self.queue.upcoming().filter(|t| !t.id.starts_with("local:") && self.staged.as_ref().is_none_or(|s| s.track.id != t.id)).cloned() else { return };
         // As the music video it will start as, once that's known (`Resp::MusicVideo`).
         let video = self.look_up_video_ahead(&t).map(|v| v.video);
         let song_of = self.song_of(&t);
