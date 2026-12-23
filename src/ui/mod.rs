@@ -1059,6 +1059,8 @@ pub struct App {
     // now playing
     np_open: bool,
     np_tab: NpTab,
+    /// Now-playing arrangement: 0 original, 1 stacked queue, 2 three columns.
+    np_layout: u8,
     related: related::State,
     suggested: suggested::State,
     /// Settings › Content: the suggested songs under your own playlists.
@@ -1776,6 +1778,7 @@ impl App {
             autoscroll: autoscroll::Autoscroll::default(),
             np_open: false,
             np_tab: if get("np_art").is_some_and(|v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
+            np_layout: get("np_layout").and_then(|v| v.parse::<u8>().ok()).unwrap_or(0).min(2),
             related: Default::default(),
             queue_open: get("queue_open").is_some_and(|v| v == "1"),
             suggested: Default::default(),
@@ -3592,6 +3595,7 @@ impl App {
             self.lyric_prefs.save(storage);
         }
         storage.set_string("np_art", b(self.np_tab == NpTab::Art));
+        storage.set_string("np_layout", self.np_layout.to_string());
         // Background test runs leave the user's real "last song" alone unless asked, and
         // where long tracks were left.
         let test_run = std::env::var_os("YTM_BACKGROUND").is_some() && std::env::var_os("YTM_SAVE_SESSION").is_none();
