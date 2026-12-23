@@ -837,7 +837,9 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
             let queue_rect = Rect::from_min_max(pos2(lyric_right + 6.0, remaining.top()), remaining.max);
             let mut lyric_ui = ui.new_child(egui::UiBuilder::new().max_rect(lyric_rect));
             lyric_ui.set_clip_rect(lyric_rect.intersect(ui.clip_rect()));
-            lyrics_panel(app, &mut lyric_ui, lyric_rect, now, true);
+            if !no_lyrics {
+                lyrics_panel(app, &mut lyric_ui, lyric_rect, now, true);
+            }
             let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
             queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
             super::shell::queue_list(app, &mut queue_ui, "np");
