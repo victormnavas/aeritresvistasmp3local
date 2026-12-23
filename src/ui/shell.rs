@@ -804,7 +804,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         if !app.logged_in {
             // The Library page asks itself (all but Downloads, which needs no account): two
             // prompts side by side would be one too many.
-            if matches!(&p, Page::Library(tab) if *tab != LibTab::Downloads) {
+            if matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads | LibTab::OwnFiles)) {
                 return;
             }
             // In a low window it scrolls, as the playlists do, rather than run under Settings: no
