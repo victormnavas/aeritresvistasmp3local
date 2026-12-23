@@ -1,0 +1,92 @@
+name: Windows preview build
+
+on:
+  push:
+    branches:
+      - feature/aeri-personal-library-and-now-playing
+    paths:
+      - "src/**"
+      - "assets/**"
+      - "build.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "vendor/**"
+      - "installer/**"
+      - ".github/workflows/windows-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x64
+            target: ""
+            bin: target\\release
+            iscc: ""
+            suffix: ""
+          - name: arm64
+            target: aarch64-pc-windows-msvc
+            bin: target\\aarch64-pc-windows-msvc\\release
+            iscc: /DArm64
+            suffix: -arm64
+    env:
+      VERSION: "0.5.0"
+      YTM_VERSION: "0.5.0"
+      YTM_LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+      YTM_LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-${{ matrix.name }}
+
+      - name: Verify release version
+        shell: bash
+        run: |
+          cargo_ver=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          iss_ver=$(grep -m1 '#define AppVersion' installer/ytm-rs.iss | cut -d'"' -f2)
+          echo "Cargo.toml: $cargo_ver; installer: $iss_ver"
+          [ "$cargo_ver" = "$VERSION" ] && [ "$iss_ver" = "$VERSION" ]
+
+      - name: Build Aeri
+        run: cargo build --release --locked ${{ matrix.target && format('--target {0}', matrix.target) }}
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe" /Q ${{ matrix.iscc }} "/DAppVersion=$env:VERSION" installer\\ytm-rs.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Build portable ZIP
+        shell: pwsh
+        run: |
+          $out = "installer\\Output\\portable${{ matrix.suffix }}"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "${{ matrix.bin }}\\ytm-rs.exe", installer\\portable.txt, README.md, LICENSE $out
+          & "$env:SystemRoot\\System32\\tar.exe" -a -c -f "installer\\Output\\aeri-portable-$env:VERSION${{ matrix.suffix }}.zip" -C $out ytm-rs.exe portable.txt README.md LICENSE
+          if ($LASTEXITCODE) { exit 1 }
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: aeri-windows-${{ matrix.name }}-0.5.0
+          path: |
+            installer/Output/aeri-setup-0.5.0${{ matrix.suffix }}.exe
+            installer/Output/aeri-portable-0.5.0${{ matrix.suffix }}.zip
+          if-no-files-found: error
+          retention-days: 14
