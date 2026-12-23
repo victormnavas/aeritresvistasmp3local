@@ -13,46 +13,89 @@ use super::queue::{QueueFill, QueueList};
 use super::undo::Undo;
 use super::{Action, App, Dialog, LibTab, NpTab, Page, SongCredits, Unlike, jam, palette, transfer};
 
+fn local_audio_extension(path: &std::path::Path) -> bool {
+    path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| {
+        matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac" | "wav" | "m4a" | "aac" | "ogg" | "opus")
+    })
+}
+
+/// Validate one file before adding it; store only its path and compact metadata.
+fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
+    let path = std::fs::canonicalize(&path).unwrap_or(path);
+    let looked = match crate::stream::look_file(&path) {
+        Ok(looked) => looked,
+        Err(error) => {
+            log::warn!("local music import {}: {error:#}", path.display());
+            return None;
+        }
+    };
+    let tagged = lofty::read_from_path(&path).ok();
+    let tag = tagged.as_ref().and_then(|file| file.primary_tag().or_else(|| file.first_tag()));
+    let title = tag.and_then(|tag| tag.title()).map(str::to_owned)
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+    let artists = tag.and_then(|tag| tag.artist())
+        .map(|artist| vec![crate::model::Link { name: artist.to_owned(), id: None }])
+        .unwrap_or_default();
+    let album = tag.and_then(|tag| tag.album())
+        .map(|album| crate::model::Link { name: album.to_owned(), id: None });
+    let duration = looked.duration.map(|duration| duration.as_secs().min(u64::from(u32::MAX)) as u32);
+    Some(Track {
+        id: format!("local:{}", path.to_string_lossy()),
+        title,
+        artists,
+        album,
+        duration,
+        ..Default::default()
+    })
+}
+
 impl App {
-    /// Pick audio files and inspect them off the UI thread. The library stores paths and
-    /// tags only; audio itself is streamed from disk when played.
+    /// Pick audio files; validation and tag reading happen on a worker thread.
     pub(super) fn import_local_files(&mut self, ctx: &egui::Context) {
         let Some(paths) = rfd::FileDialog::new()
             .add_filter("Audio files", &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"])
             .pick_files()
-        else {
-            return;
-        };
+        else { return };
+        self.scan_local_paths(paths, ctx);
+    }
+
+    /// Import every supported audio file in a chosen folder, including its subfolders.
+    pub(super) fn import_local_folder(&mut self, ctx: &egui::Context) {
+        let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
         let result = self.local_imported.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let mut tracks = Vec::new();
-            for path in paths {
-                let path = std::fs::canonicalize(&path).unwrap_or(path);
-                let looked = match crate::stream::look_file(&path) {
-                    Ok(looked) => looked,
+            let mut pending = vec![folder];
+            let mut paths = Vec::new();
+            while let Some(dir) = pending.pop() {
+                let entries = match std::fs::read_dir(&dir) {
+                    Ok(entries) => entries,
                     Err(error) => {
-                        log::warn!("local music import {}: {error:#}", path.display());
+                        log::warn!("local music folder {}: {error}", dir.display());
                         continue;
                     }
                 };
-                let tagged = lofty::read_from_path(&path).ok();
-                let tag = tagged.as_ref().and_then(|file| file.primary_tag().or_else(|| file.first_tag()));
-                let title = tag.and_then(|tag| tag.title()).map(str::to_owned)
-                    .filter(|title| !title.trim().is_empty())
-                    .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-                let artists = tag.and_then(|tag| tag.artist()).map(|artist| vec![crate::model::Link { name: artist.to_owned(), id: None }]).unwrap_or_default();
-                let album = tag.and_then(|tag| tag.album()).map(|album| crate::model::Link { name: album.to_owned(), id: None });
-                let duration = looked.duration.map(|duration| duration.as_secs().min(u64::from(u32::MAX)) as u32);
-                tracks.push(Track {
-                    id: format!("local:{}", path.to_string_lossy()),
-                    title,
-                    artists,
-                    album,
-                    duration,
-                    ..Default::default()
-                });
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    match entry.file_type() {
+                        Ok(kind) if kind.is_dir() => pending.push(path),
+                        Ok(kind) if kind.is_file() && local_audio_extension(&path) => paths.push(path),
+                        _ => {}
+                    }
+                }
             }
+            let tracks = paths.into_iter().filter_map(inspect_local_file).collect();
+            *result.lock().unwrap() = Some(tracks);
+            wake.request_repaint();
+        });
+    }
+
+    fn scan_local_paths(&self, paths: Vec<std::path::PathBuf>, ctx: &egui::Context) {
+        let result = self.local_imported.clone();
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let tracks = paths.into_iter().filter_map(inspect_local_file).collect();
             *result.lock().unwrap() = Some(tracks);
             wake.request_repaint();
         });
