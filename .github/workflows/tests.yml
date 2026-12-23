@@ -7,7 +7,7 @@ on:
   pull_request:
     paths-ignore: [README.md, docs/readme/**]
   push:
-    branches: [main]
+    branches: [main, feature/aeri-personal-library-and-now-playing]
     paths-ignore: [README.md, docs/readme/**]
   workflow_dispatch:
 
