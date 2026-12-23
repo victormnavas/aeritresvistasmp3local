@@ -2154,7 +2154,7 @@ impl Backend {
                     let (title, path) = saved?;
                     Resp::PlaylistExported { title, path }
                 }
-                Req::Play { video_id, generation, at, listed_at, report, song_of, song, ask } if let Some(path) = video_id.strip_prefix("local:") => {
+                Req::Play { video_id, generation, at, .. } if let Some(path) = video_id.strip_prefix("local:") => {
                     let path = PathBuf::from(path);
                     let audio = self.audio.clone();
                     let tx = self.tx.clone();
