@@ -21,6 +21,7 @@ fn local_audio_extension(path: &std::path::Path) -> bool {
 
 /// Validate one file before adding it; store only its path and compact metadata.
 fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
+    use lofty::prelude::*;
     let path = std::fs::canonicalize(&path).unwrap_or(path);
     let looked = match crate::stream::look_file(&path) {
         Ok(looked) => looked,
