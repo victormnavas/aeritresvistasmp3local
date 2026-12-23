@@ -160,6 +160,12 @@ impl App {
                 self.backend.request(Req::PlayCollection { target });
             }
             Action::Open(Target::Song(t)) | Action::Radio(t) if self.explicit_hidden(&t) => {}
+            // Local files play directly and never ask YouTube Music for a radio.
+            Action::Open(Target::Song(t)) | Action::Radio(t) if t.id.starts_with("local:") => {
+                self.queue_source = None;
+                self.queue_list = None;
+                self.play_for_radio(t);
+            }
             // Hosting a jam, a song clicked plays now and what people queued stays after it.
             // Its Radio button and Start radio still put a radio in the queue's place.
             Action::Open(Target::Song(t)) if self.jam.is_host() => {
