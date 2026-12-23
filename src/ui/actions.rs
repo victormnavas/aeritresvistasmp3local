@@ -961,6 +961,7 @@ impl App {
     /// Open or close now playing, carrying the queue drawer's open state into Up next (#1075).
     pub(super) fn set_np_open(&mut self, open: bool) {
         if open && !self.np_open {
+            self.home_lyrics_open = false;
             self.np_tab = np_tab_on_open(self.np_tab, self.queue_open);
         }
         self.np_open = open;
@@ -969,6 +970,9 @@ impl App {
     /// Now playing open or shut (N), on the panel it was on. Full screen goes with it.
     pub(super) fn toggle_now_playing(&mut self) {
         let (open, tab) = now_playing_toggled(self.np_open, self.np_tab, self.current().is_some());
+        if open && !self.np_open {
+            self.home_lyrics_open = false;
+        }
         self.np_tab = if open && !self.np_open { np_tab_on_open(tab, self.queue_open) } else { tab };
         self.np_open = open;
     }
@@ -991,6 +995,9 @@ impl App {
     }
 
     pub(super) fn toggle_queue(&mut self) {
+        if !self.np_open {
+            self.home_lyrics_open = false;
+        }
         (self.np_tab, self.queue_open) = queue_toggled(self.np_open, self.np_tab, self.queue_open);
     }
 
