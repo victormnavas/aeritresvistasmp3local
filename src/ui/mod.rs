@@ -1070,6 +1070,8 @@ pub struct App {
     home_lyrics_open: bool,
     /// The Home lyrics drawer's width, in points.
     lyrics_w: f32,
+    /// Lyrics line alignment: 0 left, 1 centered, 2 right.
+    lyrics_alignment: u8,
     /// The side Up next's width, as its left edge was last dragged to.
     queue_w: f32,
     /// Where the queue floats over the page in a narrow window, as last drawn.
@@ -1787,6 +1789,7 @@ impl App {
             queue_open: get("queue_open").is_some_and(|v| v == "1"),
             home_lyrics_open: false,
             lyrics_w: get("home_lyrics_width").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(420.0).clamp(300.0, 760.0),
+            lyrics_alignment: get("lyrics_alignment").and_then(|v| v.parse::<u8>().ok()).filter(|v| *v <= 2).unwrap_or(1),
             suggested: Default::default(),
             playlist_suggestions: get("playlist_suggestions").is_none_or(|v| v == "1"),
             queue_w: shell::load_queue_w(get("queue_width")),
@@ -3651,6 +3654,7 @@ impl App {
         storage.set_string("np_art", b(self.np_tab == NpTab::Art));
         storage.set_string("np_layout", self.np_layout.to_string());
         storage.set_string("home_lyrics_width", self.lyrics_w.to_string());
+        storage.set_string("lyrics_alignment", self.lyrics_alignment.to_string());
         // Background test runs leave the user's real "last song" alone unless asked, and
         // where long tracks were left.
         let test_run = std::env::var_os("YTM_BACKGROUND").is_some() && std::env::var_os("YTM_SAVE_SESSION").is_none();
