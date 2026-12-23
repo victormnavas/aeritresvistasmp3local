@@ -808,6 +808,40 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
         app.glow = None;
         app.restore_art();
     }
+    // Alternative arrangements reuse the exact same cover, lyrics and queue widgets as
+    // the original view. No lyric state is rebuilt when the arrangement changes.
+    if app.np_layout != 0 && !portrait_layout(ui.ctx(), content) && content.width() >= 900.0 {
+        let (cover_frac, lyric_frac) = if app.np_layout == 1 { (0.38, 0.68) } else { (0.34, 0.52) };
+        let cover_right = content.left() + content.width() * cover_frac;
+        let cover_rect = Rect::from_min_max(content.min, pos2(cover_right, content.bottom()));
+        let remaining = Rect::from_min_max(pos2(cover_right + 8.0, content.top()), content.max);
+        let mut cover_ui = ui.new_child(egui::UiBuilder::new().max_rect(cover_rect));
+        cover_ui.set_clip_rect(cover_rect.intersect(ui.clip_rect()));
+        let px = (art_side(cs, cover_rect, app.fullscreen, ui.ctx().content_rect().width()) * ui.ctx().pixels_per_point()) as u32;
+        cover_column(app, &mut cover_ui, cover_rect, track, no_lyrics, now, px, None);
+        if app.np_layout == 1 {
+            let lyric_bottom = remaining.top() + remaining.height() * lyric_frac;
+            let lyric_rect = Rect::from_min_max(remaining.min, pos2(remaining.right(), lyric_bottom - 6.0));
+            let queue_rect = Rect::from_min_max(pos2(remaining.left(), lyric_bottom + 6.0), remaining.max);
+            let mut lyric_ui = ui.new_child(egui::UiBuilder::new().max_rect(lyric_rect));
+            lyric_ui.set_clip_rect(lyric_rect.intersect(ui.clip_rect()));
+            lyrics_panel(app, &mut lyric_ui, lyric_rect, now, true);
+            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
+            queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
+            super::shell::queue_list(app, &mut queue_ui, "np");
+        } else {
+            let lyric_right = remaining.left() + remaining.width() * lyric_frac;
+            let lyric_rect = Rect::from_min_max(remaining.min, pos2(lyric_right - 6.0, remaining.bottom()));
+            let queue_rect = Rect::from_min_max(pos2(lyric_right + 6.0, remaining.top()), remaining.max);
+            let mut lyric_ui = ui.new_child(egui::UiBuilder::new().max_rect(lyric_rect));
+            lyric_ui.set_clip_rect(lyric_rect.intersect(ui.clip_rect()));
+            lyrics_panel(app, &mut lyric_ui, lyric_rect, now, true);
+            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
+            queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
+            super::shell::queue_list(app, &mut queue_ui, "np");
+        }
+        return;
+    }
     let PanelMotion { tab: panel_tab, p, panel_vis, art_vis } = panel_motion(app, ui.ctx(), &track.id, no_lyrics, now);
     let ppp = ui.ctx().pixels_per_point();
     let window_w = ui.ctx().content_rect().width();
