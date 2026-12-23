@@ -122,14 +122,16 @@ pub enum LibTab {
     Podcasts,
     History,
     Uploads,
-    /// Songs saved on this computer: played from their files, so offline and signed out too.
+    /// Music imported from files or folders on this computer, separate from YouTube Music.
+    OwnFiles,
+    /// Songs downloaded from YouTube Music for offline playback.
     Downloads,
 }
 
 impl LibTab {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 10] = [
         Self::Playlists, Self::Saved, Self::Songs, Self::Albums, Self::Artists,
-        Self::Podcasts, Self::History, Self::Uploads, Self::Downloads,
+        Self::Podcasts, Self::History, Self::Uploads, Self::OwnFiles, Self::Downloads,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -142,6 +144,7 @@ impl LibTab {
             Self::Podcasts => crate::tr!("nav-podcasts"),
             Self::History => crate::tr!("nav-history"),
             Self::Uploads => crate::tr!("nav-uploads"),
+            Self::OwnFiles => "Archivos propios",
             Self::Downloads => crate::tr!("settings-downloads"),
         }
     }
@@ -702,6 +705,10 @@ pub struct App {
     uploads: Option<Vec<Track>>,
     /// Library › Downloads, read from the download index when the tab opens.
     downloads: Option<Vec<Track>>,
+    /// Files imported into the independent local music library.
+    own_files: Vec<Track>,
+    /// Imported tracks being prepared on a worker thread.
+    local_imported: Arc<std::sync::Mutex<Option<Vec<Track>>>>,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
     downloads_seen: usize,
     offline_playlists: offline_playlists::Snapshots,
@@ -1523,6 +1530,8 @@ impl App {
             history: None,
             uploads: None,
             downloads: None,
+            own_files: get("own_files").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
+            local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
             offline_playlist_scope,
@@ -2656,6 +2665,13 @@ impl eframe::App for App {
         if !files.is_empty() {
             self.upload_files(files);
         }
+        if let Some(tracks) = self.local_imported.lock().unwrap().take() {
+            for track in tracks {
+                if !self.own_files.iter().any(|saved| saved.id == track.id) {
+                    self.own_files.push(track);
+                }
+            }
+        }
         self.settings_file_picked(ctx, frame);
         self.poll_move_downloads(ctx, frame);
         self.themes_poll();
@@ -3623,6 +3639,7 @@ impl App {
         storage.set_string("keep_downloaded_playlists", b(self.keep_downloaded_playlists));
         storage.set_string("kept_cleanup", b(crate::downloads::cleanup()));
         storage.set_string("kept_downloaded", serde_json::to_string(&self.kept_downloaded).unwrap_or_default());
+        storage.set_string("own_files", serde_json::to_string(&self.own_files).unwrap_or_default());
         storage.set_string("gapless", b(self.gapless));
         storage.set_string("crossfade", b(self.crossfade));
         storage.set_string("crossfade_secs", self.crossfade_secs.to_string());
