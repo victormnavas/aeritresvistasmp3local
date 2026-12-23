@@ -1778,7 +1778,7 @@ impl App {
             autoscroll: autoscroll::Autoscroll::default(),
             np_open: false,
             np_tab: if get("np_art").is_some_and(|v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
-            np_layout: get("np_layout").and_then(|v| v.parse::<u8>().ok()).unwrap_or(0).min(2),
+            np_layout: if get("np_layout").is_some_and(|v| v == "2") { 1 } else { 0 },
             related: Default::default(),
             queue_open: get("queue_open").is_some_and(|v| v == "1"),
             suggested: Default::default(),
