@@ -3179,13 +3179,13 @@ impl eframe::App for App {
                     inner.set_clip_rect(r);
                     inner.horizontal(|ui| {
                         ui.label(egui::RichText::new(crate::tr!("settings-lyrics")).strong());
-                        if widgets::icon_button(ui, icon::X, crate::tr!("ui-close")).clicked() {
+                        if ui.button("×").clicked() {
                             self.home_lyrics_open = false;
                         }
                     });
                     inner.add_space(8.0);
                     let body = inner.available_rect_before_wrap();
-                    nowplaying::lyrics_panel(self, &mut inner, body, now, 0);
+                    nowplaying::lyrics_panel(self, &mut inner, body, now, false);
                 });
                 let edge = egui::Rect::from_min_max(
                     egui::pos2(r.left() - 3.0, r.top() + titlebar::HEIGHT),
