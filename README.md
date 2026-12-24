@@ -5,7 +5,7 @@
   <p>Fork de Aeri (basado en ytm-rs), desarrollado en Rust. Conserva la base ligera y nativa del proyecto original e incorpora una experiencia Now Playing de tres columnas y una biblioteca independiente para archivos propios.</p>
   <p>
     <a href="https://github.com/victormnavas/aeritresvistasmp3local/releases"><img src="https://img.shields.io/github/v/release/victormnavas/aeritresvistasmp3local?style=flat-square&color=7357f6" alt="Releases"></a>
-    <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions"><img src="https://img.shields.io/github/actions/workflow/status/victormnavas/aeritresvistasmp3local/windows-preview.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build"></a>
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions"><img src="https://img.shields.io/badge/CI-Windows%20x64-2f855a?style=flat-square" alt="Windows x64 CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0"></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64-2f855a?style=flat-square" alt="Windows x64">
   </p>
