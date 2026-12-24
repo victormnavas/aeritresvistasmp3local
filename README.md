@@ -1,37 +1,52 @@
 <div align="center">
-  <img src="assets/icon/icon.png" alt="Aeri app icon" width="96">
-  <h1>Aeri</h1>
-  <p><strong>YouTube Music in a fast, native desktop app.</strong></p>
-  <p>Built in Rust with egui and rodio. No Electron, no browser-based player, and around 130 MB of memory while playing.</p>
-  <p>Aeri used to be called ytm-rs. This repository, the command and some file names still use that name.</p>
-
+  <img src="assets/icon/icon.png" alt="Aeri app icon" width="104">
+  <h1>Aeri — edición extendida</h1>
+  <p><strong>YouTube Music y tu colección musical local, en una sola experiencia de escritorio.</strong></p>
+  <p>Fork de Aeri (basado en ytm-rs), desarrollado en Rust. Conserva la base ligera y nativa del proyecto original e incorpora una experiencia Now Playing de tres columnas y una biblioteca independiente para archivos propios.</p>
   <p>
-    <a href="https://github.com/grapedjuice/ytm-rs/releases/latest"><img src="https://img.shields.io/github/v/release/grapedjuice/ytm-rs?style=flat-square&color=ff4e45" alt="Latest release"></a>
-    <a href="https://github.com/grapedjuice/ytm-rs/releases"><img src="https://img.shields.io/github/downloads/grapedjuice/ytm-rs/total?style=flat-square&color=ff4e45" alt="Downloads"></a>
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-333?style=flat-square" alt="Platforms">
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/grapedjuice/ytm-rs?style=flat-square&color=333" alt="License: GPL-3.0"></a>
-    <a href="https://ko-fi.com/grapedjuice"><img src="https://img.shields.io/badge/Ko--fi-support-ff4e45?style=flat-square&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
-    <a href="https://discord.gg/wj9ycNgHV6"><img src="https://img.shields.io/badge/Discord-join-5865f2?style=flat-square&logo=discord&logoColor=white" alt="Join the Discord"></a>
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/releases"><img src="https://img.shields.io/github/v/release/victormnavas/aeritresvistasmp3local?style=flat-square&color=7357f6" alt="Releases"></a>
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions"><img src="https://img.shields.io/github/actions/workflow/status/victormnavas/aeritresvistasmp3local/windows-preview.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0"></a>
+    <img src="https://img.shields.io/badge/platform-Windows%20x64-2f855a?style=flat-square" alt="Windows x64">
   </p>
-
   <p>
-    <a href="https://aerimusic.app/">Website</a> ·
-    <a href="https://github.com/grapedjuice/ytm-rs/releases/latest">Download</a> ·
-    <a href="#features">Features</a> ·
-    <a href="#installation">Installation</a> ·
-    <a href="#building-from-source">Build from source</a> ·
-    <a href="https://github.com/grapedjuice/ytm-rs/discussions">Discussions</a> ·
-    <a href="https://discord.gg/wj9ycNgHV6">Discord</a>
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/releases">Descargas</a> ·
+    <a href="#diferencias-de-este-fork">Qué aporta este fork</a> ·
+    <a href="#captura-destacada">Vista de tres columnas</a> ·
+    <a href="#installation">Instalación</a> ·
+    <a href="#building-from-source">Compilar</a>
   </p>
-
-  <p>
-    <a href="https://trendshift.io/repositories/297103?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-297103" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/297103" alt="grapedjuice%2Fytm-rs | Trendshift" width="250" height="55"/></a>
-  </p>
+  <p><strong>Proyecto derivado independiente · Cambios propios documentados · Código abierto GPL-3.0</strong></p>
 </div>
 
 <p align="center">
-  <img src="docs/readme/v3/hero.webp" alt="Aeri playing the cure by Olivia Rodrigo with synced lyrics in the Apple Music theme, in front of the Home page, with the mini player floating over both" width="100%">
+  <img src="docs/readme/aeri-three-column-fork.svg" alt="Recreación ilustrativa de Aeri en tres columnas: carátula y controles a la izquierda, letras al centro y cola a la derecha" width="100%">
 </p>
+
+<p align="center"><sub>Imagen de presentación creada para este fork. Es una recreación visual ilustrativa de la distribución y no una captura literal de una sesión de la aplicación.</sub></p>
+
+## Diferencias de este fork
+
+Este repositorio parte de <a href="https://github.com/grapedjuice/ytm-rs">Aeri / ytm-rs</a> y mantiene su reproductor nativo, su arquitectura Rust y las funciones heredadas del proyecto original. Las siguientes son las mejoras específicas desarrolladas en este fork:
+
+- **Now Playing en tres columnas:** carátula y controles a la izquierda, letras en el centro y cola de reproducción a la derecha. La distribución es seleccionable; también se conserva una segunda disposición alternativa.
+- **Biblioteca «Archivos propios»:** importa archivos y carpetas musicales locales, los identifica por sus metadatos y permite reproducirlos desde una sección claramente separada del catálogo de YouTube Music.
+- **Búsqueda de letras para música local:** consulta proveedores de letras usando el título y el artista del archivo. Si el álbum no coincide, realiza un intento alternativo sin ese dato. La ruta local del archivo no se utiliza como identificador de búsqueda.
+- **Letras dentro del MP3:** cuando encuentra letras utilizables, Aeri las guarda en el propio MP3 mediante metadatos ID3v2 (USLT), en formato de texto LRC cuando hay marcas de tiempo. Al reproducirlo de nuevo, lee primero las letras incrustadas, incluso sin conexión.
+- **Conservación del archivo:** la escritura modifica el campo de letras y verifica el resultado; no vuelve a codificar el audio. Se preservan los demás metadatos existentes.
+
+### Alcance y límites
+
+- La reproducción de archivos locales es independiente de la reproducción en línea de YouTube Music.
+- La incrustación automática de letras está implementada para **MP3**. Otros formatos locales pueden reproducirse, pero esta función de escritura no se promete para ellos.
+- La disponibilidad y precisión de las letras dependen de los metadatos del archivo y de que los proveedores tengan una coincidencia. No todas las canciones tendrán letras.
+- Las letras sincronizadas se almacenan como LRC con marcas de tiempo por línea cuando la fuente las proporciona; no equivale a sincronización palabra por palabra.
+- Si no se puede escribir o verificar el tag, Aeri puede mostrar las letras encontradas, pero no debe asumirse que quedaron guardadas en el archivo.
+- Las funciones generales de YouTube Music, temas, ecualizador, reproducción y servicios conectados proceden de la base original y no se presentan como desarrollos exclusivos de este fork.
+
+## Captura destacada
+
+La vista de tres columnas es el elemento central de esta edición: permite consultar la carátula y los controles, seguir las letras y revisar la cola sin cambiar de pestaña. La biblioteca local completa el flujo para quienes también escuchan su propia colección musical.
 
 ## Why Aeri
 
@@ -125,7 +140,7 @@ Community themes live on [themes.aerimusic.app](https://themes.aerimusic.app), w
 
 ## Installation
 
-Downloads for every platform are on the [latest release](https://github.com/grapedjuice/ytm-rs/releases/latest). Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
+Builds and published downloads for this fork are listed in the [releases page](https://github.com/victormnavas/aeritresvistasmp3local/releases). The original upstream project maintains its own separate releases. Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
 
 File names below start with `aeri`. Each file is also there under the app's old name, starting with `ytm-rs`, so that older versions can update; the two are the same. Releases from before the rename have only the old names.
 
@@ -216,7 +231,7 @@ Sign-ins are still kept by the system (Credential Manager, Keychain or your keyr
 You need the [Rust toolchain](https://rustup.rs/).
 
 ```sh
-git clone https://github.com/grapedjuice/ytm-rs.git
+git clone https://github.com/victormnavas/aeritresvistasmp3local.git
 cd ytm-rs
 ```
 
@@ -278,7 +293,7 @@ The relay in `server/` is a separate Cloudflare Worker, also in Rust ([workers-r
 
 ## Contributing
 
-Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/ytm-rs/issues). Questions, or a setup to show off? Head to [Discussions](https://github.com/grapedjuice/ytm-rs/discussions), or chat with us on [Discord](https://discord.gg/wj9ycNgHV6). Pull requests are welcome: see [Contributing to Aeri](CONTRIBUTING.md) for how. So are translations: see [Translating Aeri](TRANSLATING.md).
+Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/ytm-rs/issues). Questions or suggestions about this fork? [Open an issue](https://github.com/victormnavas/aeritresvistasmp3local/issues). Pull requests are welcome; see [Contributing to Aeri](CONTRIBUTING.md). For upstream discussion and original project context, visit [grapedjuice/ytm-rs](https://github.com/grapedjuice/ytm-rs).
 
 ## License
 
