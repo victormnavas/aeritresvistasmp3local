@@ -15,6 +15,10 @@ on:
       - ".github/workflows/windows-preview.yml"
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -32,11 +36,6 @@ jobs:
             bin: target\\release
             iscc: ""
             suffix: ""
-          - name: arm64
-            target: aarch64-pc-windows-msvc
-            bin: target\\aarch64-pc-windows-msvc\\release
-            iscc: /DArm64
-            suffix: -arm64
     env:
       VERSION: "0.5.0"
       YTM_VERSION: "0.5.0"
