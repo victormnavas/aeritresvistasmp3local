@@ -2154,8 +2154,8 @@ impl Backend {
                     let (title, path) = saved?;
                     Resp::PlaylistExported { title, path }
                 }
-                Req::Play { video_id, generation, at, .. } if let Some(path) = video_id.strip_prefix("local:") => {
-                    let path = PathBuf::from(path.to_owned());
+                Req::Play { video_id, generation, at, .. } if video_id.starts_with("local:") => {
+                    let path = PathBuf::from(&video_id["local:".len()..]);
                     let audio = self.audio.clone();
                     let tx = self.tx.clone();
                     let wake = self.wake.clone();
