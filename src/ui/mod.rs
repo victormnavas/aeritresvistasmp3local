@@ -1067,7 +1067,7 @@ pub struct App {
     // now playing
     np_open: bool,
     np_tab: NpTab,
-    /// Now-playing arrangement: 0 original, 1 stacked queue, 2 three columns.
+    /// Now-playing arrangement: 0 original, 1 three columns, 3 cover with lyrics and queue stacked.
     np_layout: u8,
     related: related::State,
     suggested: suggested::State,
@@ -1531,7 +1531,7 @@ impl App {
             history: None,
             uploads: None,
             downloads: None,
-            own_files: get("own_files").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
+            own_files: get("own_files").and_then(|j| serde_json::from_str::<Vec<Track>>(&j).ok()).unwrap_or_default().into_iter().filter(|track| track.id.strip_prefix("local:").is_some_and(|path| std::path::Path::new(path).is_file())).collect(),
             local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
@@ -1794,7 +1794,7 @@ impl App {
             autoscroll: autoscroll::Autoscroll::default(),
             np_open: false,
             np_tab: if get("np_art").is_some_and(|v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
-            np_layout: if get("np_layout").is_some_and(|v| v == "2") { 1 } else { 0 },
+            np_layout: match get("np_layout").as_deref() { Some("1") | Some("2") => 1, Some("3") => 3, _ => 0 },
             related: Default::default(),
             queue_open: get("queue_open").is_some_and(|v| v == "1"),
             home_lyrics_open: false,
@@ -3670,6 +3670,7 @@ impl App {
         // Background test runs mustn't change the listener's sources or per-song picks.
         if std::env::var_os("YTM_BACKGROUND").is_none() || std::env::var_os("YTM_SAVE_SESSION").is_some() {
             self.lyric_prefs.save(storage);
+            storage.set_string("own_files", serde_json::to_string(&self.own_files).unwrap_or_default());
         }
         storage.set_string("np_art", b(self.np_tab == NpTab::Art));
         storage.set_string("np_layout", self.np_layout.to_string());
