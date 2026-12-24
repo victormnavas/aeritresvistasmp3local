@@ -2422,7 +2422,6 @@ pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _ce
     // The alignment is a listener preference shared by Home and Now Playing.
     let alignment = app.lyrics_alignment;
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Lyrics alignment").color(theme::text_dim()).size(12.0));
         for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
             if ui.selectable_label(alignment == value, label).clicked() {
                 app.lyrics_alignment = value;
