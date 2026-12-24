@@ -758,3 +758,5 @@ settings-now-playing-layout = Now playing layout
 settings-now-playing-layout-desc = Choose the original view or an arrangement with the cover, synchronized lyrics and queue visible together. Alternative layouts appear in wide windows.
 settings-now-playing-original = Original
 settings-now-playing-columns = Three columns
+
+settings-now-playing-stacked = Cover, lyrics and queue
