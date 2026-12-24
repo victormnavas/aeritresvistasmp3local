@@ -4,13 +4,13 @@
   <p><strong>YouTube Music y tu colección musical local, en una sola experiencia de escritorio.</strong></p>
   <p>Fork de Aeri (basado en ytm-rs), desarrollado en Rust. Conserva la base ligera y nativa del proyecto original e incorpora una experiencia Now Playing de tres columnas y una biblioteca independiente para archivos propios.</p>
   <p>
-    <a href="https://github.com/victormnavas/aeritresvistasmp3local/releases"><img src="https://img.shields.io/github/v/release/victormnavas/aeritresvistasmp3local?style=flat-square&color=7357f6" alt="Releases"></a>
+    <img src="https://img.shields.io/badge/build-0.5.0%20%7C%20Windows%20x64-7357f6?style=flat-square" alt="Verified Windows x64 build">
     <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions"><img src="https://img.shields.io/badge/CI-Windows%20x64-2f855a?style=flat-square" alt="Windows x64 CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0"></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64-2f855a?style=flat-square" alt="Windows x64">
   </p>
   <p>
-    <a href="https://github.com/victormnavas/aeritresvistasmp3local/releases">Descargas</a> ·
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions/runs/51501311020">Compilación Windows x64</a> ·
     <a href="#diferencias-de-este-fork">Qué aporta este fork</a> ·
     <a href="#captura-destacada">Vista de tres columnas</a> ·
     <a href="#installation">Instalación</a> ·
@@ -140,7 +140,7 @@ Community themes live on [themes.aerimusic.app](https://themes.aerimusic.app), w
 
 ## Installation
 
-Builds and published downloads for this fork are listed in the [releases page](https://github.com/victormnavas/aeritresvistasmp3local/releases). The original upstream project maintains its own separate releases. Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
+The verified Windows x64 preview build for this fork is available from [GitHub Actions](https://github.com/victormnavas/aeritresvistasmp3local/actions/runs/51501311020). A dedicated GitHub Release for this fork has not yet been published; the original upstream project maintains separate releases. Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
 
 File names below start with `aeri`. Each file is also there under the app's old name, starting with `ytm-rs`, so that older versions can update; the two are the same. Releases from before the rename have only the old names.
 
