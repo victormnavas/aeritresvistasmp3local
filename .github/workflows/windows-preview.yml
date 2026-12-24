@@ -5,6 +5,7 @@ on:
     branches:
       - feature/aeri-personal-library-and-now-playing
       - fix/local-mp3-lyrics
+      - feature/music-insights
     paths:
       - "src/**"
       - "assets/**"
