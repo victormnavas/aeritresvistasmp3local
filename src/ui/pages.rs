@@ -1765,6 +1765,11 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                     let more = widgets::more_pill(ui, crate::tr!("ui-more-options"));
                     widgets::menu_popup(&more).show(|ui| {
                         widgets::menu_body(ui, 190.0);
+                        if is_album && widgets::menu_action(ui, Some(icon::DISC_3), "Información del álbum") {
+                            let query = format!("{} {}", c.title, c.byline());
+                            super::music_insights::prepare_album(ui.ctx(), &query);
+                            acts.push(Action::Go(Page::MusicInsights));
+                        }
                         if !tracks.is_empty() {
                             if widgets::menu_action(ui, Some(icon::SKIP_FORWARD), crate::tr!("player-play-next")) {
                                 acts.push(Action::QueueCollection(target.clone(), true));
