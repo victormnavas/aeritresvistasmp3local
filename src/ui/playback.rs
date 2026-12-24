@@ -1024,10 +1024,9 @@ impl App {
     /// timing is its own.
     pub(super) fn refresh_lyrics(&mut self, playing: Track) {
         if playing.id.starts_with("local:") {
-            self.lyrics = None;
-            self.lyrics_custom = false;
-            self.lyrics_extras = None;
-            self.extras_asked = None;
+            // Local files have no YouTube replay graph or SponsorBlock segments, but their
+            // title and artist still go through the normal lyrics request lifecycle.
+            self.want_lyrics(playing);
             self.segments = None;
             return;
         }
