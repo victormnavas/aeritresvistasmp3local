@@ -87,7 +87,10 @@ impl App {
                 }
             }
             let tracks = paths.into_iter().filter_map(inspect_local_file).collect();
-            *result.lock().unwrap() = Some(tracks);
+            let mut pending = result.lock().unwrap();
+            let mut merged = pending.take().unwrap_or_default();
+            merged.extend(tracks);
+            *pending = Some(merged);
             wake.request_repaint();
         });
     }
@@ -97,7 +100,10 @@ impl App {
         let wake = ctx.clone();
         std::thread::spawn(move || {
             let tracks = paths.into_iter().filter_map(inspect_local_file).collect();
-            *result.lock().unwrap() = Some(tracks);
+            let mut pending = result.lock().unwrap();
+            let mut merged = pending.take().unwrap_or_default();
+            merged.extend(tracks);
+            *pending = Some(merged);
             wake.request_repaint();
         });
     }
