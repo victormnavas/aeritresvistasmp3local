@@ -4179,14 +4179,15 @@ fn settings_appearance(app: &mut App, ui: &mut Ui) {
         });
         divider(ui);
         setting_row(ui, tr!("settings-now-playing-layout"), Some(tr!("settings-now-playing-layout-desc")), |ui| {
-            let labels = [tr!("settings-now-playing-original"), tr!("settings-now-playing-columns")];
-            let current = labels.get(app.np_layout as usize).copied().unwrap_or(labels[0]);
-            let btn = dropdown_button(ui, current, 210.0, tr!("settings-now-playing-layout"));
+            let labels = [tr!("settings-now-playing-original"), tr!("settings-now-playing-columns"), tr!("settings-now-playing-stacked")];
+            let values = [0, 1, 3];
+            let current = labels.iter().zip(values).find(|(_, value)| *value == app.np_layout).map_or(labels[0], |(label, _)| *label);
+            let btn = dropdown_button(ui, current, 230.0, tr!("settings-now-playing-layout"));
             widgets::menu_popup(&btn).show(|ui| {
-                widgets::menu_body(ui, 230.0);
-                for (index, label) in labels.iter().enumerate() {
-                    if option_row(ui, label, app.np_layout as usize == index).clicked() {
-                        app.np_layout = index as u8;
+                widgets::menu_body(ui, 250.0);
+                for (label, value) in labels.iter().zip(values) {
+                    if option_row(ui, label, app.np_layout == value).clicked() {
+                        app.np_layout = value;
                         ui.close();
                     }
                 }
