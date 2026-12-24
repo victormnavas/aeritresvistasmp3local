@@ -54,6 +54,8 @@ struct Summary {
 struct State {
     query: String,
     kind: Kind,
+    /// A page/menu requested this lookup; consumed once by the page.
+    pending: bool,
     loading: bool,
     error: Option<String>,
     hits: Vec<Hit>,
@@ -100,6 +102,25 @@ struct DesktopUrl {
 
 fn state_id() -> egui::Id {
     egui::Id::NULL.with(egui::IdSalt::new(STATE_ID))
+}
+
+/// Prepare an on-demand lookup from an artist page or a song context menu.
+pub(super) fn prepare_artist(ctx: &egui::Context, query: &str) { prepare_query(ctx, Kind::Artist, query); }
+pub(super) fn prepare_album(ctx: &egui::Context, query: &str) { prepare_query(ctx, Kind::Album, query); }
+pub(super) fn prepare_song(ctx: &egui::Context, query: &str) { prepare_query(ctx, Kind::Song, query); }
+
+fn prepare_query(ctx: &egui::Context, kind: Kind, query: &str) {
+    let mut state = ctx.data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
+    state.query = query.trim().to_owned();
+    state.kind = kind;
+    state.pending = !state.query.is_empty();
+    state.loading = false;
+    state.error = None;
+    state.hits.clear();
+    state.selected = None;
+    state.summary = None;
+    state.generation = state.generation.wrapping_add(1);
+    ctx.data_mut(|data| data.insert_temp(state_id(), state));
 }
 
 fn clean_markup(input: &str) -> String {
@@ -283,7 +304,8 @@ fn external_search_url(base: &str, query: &str) -> String {
 pub(super) fn page(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let mut state = ctx.data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
-    let mut start_search = false;
+    let mut start_search = state.pending;
+    state.pending = false;
     let mut open_summary: Option<Hit> = None;
 
     ui.add_space(12.0);
@@ -387,18 +409,15 @@ pub(super) fn page(ui: &mut Ui) {
             Kind::Song => ("recording", "release"),
         };
         ui.horizontal_wrapped(|ui| {
-            ui.hyperlink_to("MusicBrainz · datos y créditos", external_search_url(
-                &format!("https://musicbrainz.org/search?type={mb_type}&query="), q
-            ));
-            ui.hyperlink_to("Discogs · ediciones y créditos", external_search_url(
-                &format!("https://www.discogs.com/search/?type={discogs_type}&q="), q
-            ));
-            ui.hyperlink_to("Last.fm · artistas relacionados", external_search_url(
-                "https://www.last.fm/search?q=", q
-            ));
-            ui.hyperlink_to("Songkick · conciertos", external_search_url(
-                "https://www.songkick.com/search?query=", q
-            ));
+            ui.hyperlink_to("Google · información y noticias", external_search_url("https://www.google.com/search?q=", q));
+            ui.hyperlink_to("Instagram · cuenta oficial", external_search_url("https://www.google.com/search?q=", &format!("{} site:instagram.com official", q)));
+            ui.hyperlink_to("Web oficial", external_search_url("https://www.google.com/search?q=", &format!("{} sitio oficial", q)));
+            ui.hyperlink_to("Spotify · popularidad", external_search_url("https://www.google.com/search?q=", &format!("{} Spotify oyentes mensuales", q)));
+            ui.hyperlink_to("MusicBrainz · datos y créditos", external_search_url(&format!("https://musicbrainz.org/search?type={mb_type}&query="), q));
+            ui.hyperlink_to("Discogs · ediciones y créditos", external_search_url(&format!("https://www.discogs.com/search/?type={discogs_type}&q="), q));
+            ui.hyperlink_to("Songkick · conciertos", external_search_url("https://www.songkick.com/search?query=", q));
+            ui.hyperlink_to("Bandsintown · próximos shows", external_search_url("https://www.bandsintown.com/search?query=", q));
+            ui.hyperlink_to("JamBase · conciertos", external_search_url("https://www.jambase.com/search?q=", q));
         });
     }
 
