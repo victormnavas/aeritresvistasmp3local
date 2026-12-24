@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/aeri-personal-library-and-now-playing
+      - fix/local-mp3-lyrics
     paths:
       - "src/**"
       - "assets/**"
