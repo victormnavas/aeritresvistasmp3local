@@ -18,14 +18,6 @@ enum Kind {
 }
 
 impl Kind {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Artist => "Artista",
-            Self::Album => "Álbum",
-            Self::Song => "Canción",
-        }
-    }
-
     fn query_term(self) -> &'static str {
         match self {
             Self::Artist => "music artist",
@@ -107,7 +99,7 @@ struct DesktopUrl {
 }
 
 fn state_id() -> egui::Id {
-    egui::Id::new(STATE_ID)
+    egui::Id::from(STATE_ID)
 }
 
 fn clean_markup(input: &str) -> String {
