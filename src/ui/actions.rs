@@ -86,7 +86,7 @@ impl App {
                     }
                 }
             }
-            let tracks = paths.into_iter().filter_map(inspect_local_file).collect();
+            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
             let mut pending = result.lock().unwrap();
             let mut merged = pending.take().unwrap_or_default();
             merged.extend(tracks);
@@ -99,7 +99,7 @@ impl App {
         let result = self.local_imported.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let tracks = paths.into_iter().filter_map(inspect_local_file).collect();
+            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
             let mut pending = result.lock().unwrap();
             let mut merged = pending.take().unwrap_or_default();
             merged.extend(tracks);
