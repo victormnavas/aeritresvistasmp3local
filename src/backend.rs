@@ -30,10 +30,10 @@ fn read_local_mp3_lyrics(path: &std::path::Path, duration: Option<u32>) -> Optio
     if !path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("mp3")) {
         return None;
     }
-    use lofty::file::TaggedFileExt;
-    use lofty::tag::ItemKey;
+    use lofty::prelude::*;
+    use lofty::tag::{ItemKey, TagType};
     let tagged = lofty::read_from_path(path).ok()?;
-    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let tag = tagged.tag(TagType::Id3v2).or_else(|| tagged.primary_tag()).or_else(|| tagged.first_tag())?;
     let text = tag.get_string(ItemKey::UnsyncLyrics).or_else(|| tag.get_string(ItemKey::Lyrics))?;
     let duration_ms = duration.unwrap_or(0).saturating_mul(1000).min(i32::MAX as u32) as i32;
     lyrics::from_local_file(text, duration_ms)
@@ -43,7 +43,8 @@ fn read_local_mp3_lyrics(path: &std::path::Path, duration: Option<u32>) -> Optio
 /// the existing title, artist, album, artwork and audio frames are retained.
 fn write_local_mp3_lyrics(path: &std::path::Path, lyric: &lyrics::Lyrics) -> anyhow::Result<()> {
     use lofty::config::WriteOptions;
-    use lofty::file::{AudioFile, FileType, TaggedFileExt};
+    use lofty::prelude::*;
+    use lofty::file::FileType;
     use lofty::tag::{ItemKey, Tag, TagType};
 
     anyhow::ensure!(
@@ -63,7 +64,7 @@ fn write_local_mp3_lyrics(path: &std::path::Path, lyric: &lyrics::Lyrics) -> any
 
     // Verify the frame after writing; never report a successful save on an unverified tag.
     let check = lofty::read_from_path(path)?;
-    let stored = check.primary_tag().or_else(|| check.first_tag()).and_then(|tag| tag.get_string(ItemKey::UnsyncLyrics));
+    let stored = check.tag(TagType::Id3v2).or_else(|| check.primary_tag()).or_else(|| check.first_tag()).and_then(|tag| tag.get_string(ItemKey::UnsyncLyrics));
     anyhow::ensure!(stored == Some(text.as_str()), "MP3 lyrics tag did not verify after saving");
     Ok(())
 }
