@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+<title id="title">Aeri — Now Playing en tres columnas</title>
+<desc id="desc">Recreación ilustrativa de Aeri con carátula y controles a la izquierda, letras al centro y cola de reproducción a la derecha.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101a35"/><stop offset="1" stop-color="#070c19"/></linearGradient>
+ <linearGradient id="panel" x2="0" y2="1"><stop stop-color="#1a2541"/><stop offset="1" stop-color="#111a30"/></linearGradient>
+ <linearGradient id="accent" x2="1" y2="1"><stop stop-color="#8068ff"/><stop offset="1" stop-color="#4935d5"/></linearGradient>
+ <linearGradient id="art" x2="0" y2="1"><stop stop-color="#174d80"/><stop offset=".55" stop-color="#102b51"/><stop offset="1" stop-color="#080f22"/></linearGradient>
+ <filter id="shadow"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<rect width="1600" height="1000" rx="34" fill="#080d1a"/>
+<rect x="20" y="20" width="1560" height="960" rx="28" fill="url(#bg)" stroke="#344365" stroke-width="2"/>
+<rect x="20" y="20" width="1560" height="82" rx="28" fill="#0d1427"/>
+<path d="M20 102H1580" stroke="#293654"/>
+<path d="M62 44l28 14-28 14 10-14z" fill="#8c79ff"/><text x="105" y="72" fill="#f5f6ff" font-family="Inter,Arial" font-size="34" font-weight="700">Aeri</text>
+<rect x="390" y="39" width="570" height="44" rx="22" fill="#19243b" stroke="#2c3a5b"/><circle cx="420" cy="60" r="9" fill="none" stroke="#aebbd8" stroke-width="2"/><path d="m427 67 7 7" stroke="#aebbd8" stroke-width="2"/><text x="448" y="68" fill="#9eacc9" font-family="Inter,Arial" font-size="17">Buscar música o archivos propios…</text>
+<rect x="1080" y="40" width="205" height="40" rx="20" fill="#123b36" stroke="#267f69"/><circle cx="1105" cy="60" r="6" fill="#52e0b0"/><text x="1121" y="66" fill="#72edc3" font-family="Inter,Arial" font-size="15" font-weight="700">ARCHIVOS PROPIOS</text>
+<rect x="1300" y="40" width="250" height="40" rx="20" fill="#182c37" stroke="#286c63"/><path d="m1322 60 6 6 12-14" fill="none" stroke="#65e5b5" stroke-width="3"/><text x="1350" y="66" fill="#b3f2da" font-family="Inter,Arial" font-size="15">Letras guardadas en MP3</text>
+<!-- sidebar -->
+<rect x="38" y="122" width="210" height="790" rx="18" fill="#0d1528"/>
+<rect x="54" y="152" width="178" height="48" rx="12" fill="#302b78"/><text x="82" y="183" fill="#fff" font-family="Inter,Arial" font-size="19" font-weight="600">⌂  Inicio</text>
+<text x="82" y="248" fill="#aab6d0" font-family="Inter,Arial" font-size="19">⌕  Explorar</text><text x="82" y="310" fill="#aab6d0" font-family="Inter,Arial" font-size="19">▤  Biblioteca</text>
+<rect x="54" y="337" width="178" height="48" rx="12" fill="#302b78"/><text x="82" y="368" fill="#fff" font-family="Inter,Arial" font-size="18" font-weight="600">▣  Archivos propios</text>
+<path d="M58 420H228" stroke="#34405c"/><text x="82" y="474" fill="#aab6d0" font-family="Inter,Arial" font-size="19">⚙  Ajustes</text><text x="82" y="530" fill="#aab6d0" font-family="Inter,Arial" font-size="19">ⓘ  Acerca de</text>
+<text x="58" y="850" fill="#7d8db2" font-family="Inter,Arial" font-size="13" letter-spacing="2">AERI · FORK</text>
+<!-- main panels -->
+<rect x="270" y="122" width="430" height="790" rx="20" fill="url(#panel)" stroke="#2a3858"/>
+<rect x="720" y="122" width="480" height="790" rx="20" fill="url(#panel)" stroke="#2a3858"/>
+<rect x="1220" y="122" width="342" height="790" rx="20" fill="url(#panel)" stroke="#2a3858"/>
+<!-- artwork -->
+<rect x="300" y="154" width="370" height="360" rx="16" fill="url(#art)"/>
+<circle cx="485" cy="292" r="93" fill="#d8edff" opacity=".13" filter="url(#shadow)"/>
+<circle cx="485" cy="292" r="75" fill="#d9efff"/><circle cx="485" cy="292" r="67" fill="#c7e3f8"/>
+<path d="M300 410 Q390 360 450 422 T570 410 T670 405 V514 H300Z" fill="#0b1b31"/>
+<path d="M300 449 Q390 420 475 452 T670 438" fill="none" stroke="#3e8ab9" stroke-width="3" opacity=".6"/>
+<path d="M465 423l15-43 16 43z" fill="#091426"/><circle cx="480" cy="375" r="11" fill="#091426"/>
+<text x="485" y="565" text-anchor="middle" fill="#f5f7ff" font-family="Inter,Arial" font-size="31" font-weight="700">Midnight Signals</text>
+<text x="485" y="600" text-anchor="middle" fill="#aab7d1" font-family="Inter,Arial" font-size="20">The Northern Lights</text>
+<g fill="#e8edff" font-family="Arial" font-size="27"><text x="350" y="680">⇄</text><text x="420" y="680">|◀</text><text x="555" y="680">▶|</text><text x="620" y="680">↻</text></g>
+<circle cx="485" cy="668" r="35" fill="url(#accent)"/><path d="M477 650v36l27-18z" fill="white"/>
+<rect x="310" y="725" width="350" height="7" rx="4" fill="#34405e"/><rect x="310" y="725" width="125" height="7" rx="4" fill="#8c79ff"/><circle cx="435" cy="728" r="8" fill="#e9e8ff"/>
+<text x="310" y="758" fill="#aab7d1" font-family="Inter,Arial" font-size="15">1:24</text><text x="660" y="758" text-anchor="end" fill="#aab7d1" font-family="Inter,Arial" font-size="15">3:52</text>
+<text x="310" y="818" fill="#91a0c2" font-family="Inter,Arial" font-size="15">VOLUMEN</text><rect x="410" y="807" width="250" height="6" rx="3" fill="#394765"/><rect x="410" y="807" width="125" height="6" rx="3" fill="#8c79ff"/>
+<!-- lyrics -->
+<rect x="748" y="150" width="108" height="42" rx="10" fill="#4034a5"/><text x="802" y="178" text-anchor="middle" fill="white" font-family="Inter,Arial" font-size="17" font-weight="600">♫ Letras</text>
+<text x="880" y="178" fill="#aab7d1" font-family="Inter,Arial" font-size="17">Art</text><text x="960" y="178" fill="#aab7d1" font-family="Inter,Arial" font-size="17">Detalles</text><text x="1080" y="178" fill="#aab7d1" font-family="Inter,Arial" font-size="17">Comentarios</text>
+<path d="M744 208H1176" stroke="#34405c"/>
+<g font-family="Inter,Arial" font-size="26" text-anchor="middle"><text x="960" y="300" fill="#b8c3dc">Under the midnight sky</text><text x="960" y="360" fill="#b8c3dc">we find our way</text><text x="960" y="420" fill="#b8c3dc">Through the stars that never fade</text></g>
+<rect x="758" y="450" width="405" height="58" rx="12" fill="url(#accent)"/><text x="960" y="487" text-anchor="middle" fill="#fff" font-family="Inter,Arial" font-size="25" font-weight="700">In your arms I stay</text>
+<g font-family="Inter,Arial" font-size="25" text-anchor="middle" fill="#b8c3dc"><text x="960" y="565">Chasing dreams so high</text><text x="960" y="625">Beyond the clouds</text><text x="960" y="685">Together we will fly</text><text x="960" y="745">Forever and always…</text></g>
+<g fill="#5f50df" opacity=".6"><rect x="770" y="852" width="8" height="26"/><rect x="785" y="830" width="8" height="48"/><rect x="800" y="860" width="8" height="18"/><rect x="815" y="810" width="8" height="68"/><rect x="830" y="840" width="8" height="38"/><rect x="845" y="820" width="8" height="58"/><rect x="860" y="850" width="8" height="28"/><rect x="875" y="800" width="8" height="78"/><rect x="890" y="830" width="8" height="48"/><rect x="905" y="845" width="8" height="33"/><rect x="920" y="815" width="8" height="63"/><rect x="935" y="835" width="8" height="43"/><rect x="950" y="805" width="8" height="73"/><rect x="965" y="842" width="8" height="36"/><rect x="980" y="820" width="8" height="58"/><rect x="995" y="850" width="8" height="28"/><rect x="1010" y="812" width="8" height="66"/><rect x="1025" y="835" width="8" height="43"/><rect x="1040" y="820" width="8" height="58"/><rect x="1055" y="845" width="8" height="33"/><rect x="1070" y="805" width="8" height="73"/><rect x="1085" y="830" width="8" height="48"/><rect x="1100" y="850" width="8" height="28"/><rect x="1115" y="818" width="8" height="60"/></g>
+<!-- queue -->
+<text x="1252" y="180" fill="#f4f6ff" font-family="Inter,Arial" font-size="28" font-weight="700">A continuación</text>
+<g font-family="Inter,Arial">
+<rect x="1245" y="218" width="292" height="78" rx="12" fill="#29265d"/><rect x="1258" y="231" width="52" height="52" rx="8" fill="url(#art)"/><circle cx="1284" cy="249" r="12" fill="#d8edff"/><text x="1322" y="255" fill="#fff" font-size="16" font-weight="700">Midnight Signals</text><text x="1322" y="278" fill="#aab7d1" font-size="14">The Northern Lights</text>
+<rect x="1258" y="315" width="52" height="52" rx="8" fill="#d87b57"/><circle cx="1284" cy="341" r="15" fill="#ffd59c"/><text x="1322" y="338" fill="#f1f4ff" font-size="16">Better Tomorrow</text><text x="1322" y="361" fill="#aab7d1" font-size="14">Dreamscape</text>
+<rect x="1258" y="399" width="52" height="52" rx="8" fill="#433f96"/><path d="M1260 440l20-28 30 29z" fill="#aaa4ff"/><text x="1322" y="422" fill="#f1f4ff" font-size="16">City Lights</text><text x="1322" y="445" fill="#aab7d1" font-size="14">Neon Hearts</text>
+<rect x="1258" y="483" width="52" height="52" rx="8" fill="#6e7c72"/><path d="M1258 529l26-36 26 36z" fill="#c5d6b7"/><text x="1322" y="506" fill="#f1f4ff" font-size="16">Lost in the Woods</text><text x="1322" y="529" fill="#aab7d1" font-size="14">The Wanderers</text>
+<rect x="1258" y="567" width="52" height="52" rx="8" fill="#3d205c"/><path d="M1284 609c-30-17-8-40 0-23 8-17 30 6 0 23z" fill="none" stroke="#ff67d8" stroke-width="3"/><text x="1322" y="590" fill="#f1f4ff" font-size="16">Heartbeat</text><text x="1322" y="613" fill="#aab7d1" font-size="14">Aurora Dreams</text>
+<rect x="1258" y="651" width="52" height="52" rx="8" fill="#b27c52"/><circle cx="1284" cy="675" r="14" fill="#ffdaab"/><text x="1322" y="674" fill="#f1f4ff" font-size="16">Ocean Breeze</text><text x="1322" y="697" fill="#aab7d1" font-size="14">Summer Vibes</text>
+</g>
+<!-- footer playback -->
+<path d="M38 930H1562" stroke="#33405e"/><rect x="40" y="940" width="1520" height="26" rx="8" fill="#10192d"/>
+<text x="70" y="962" fill="#f2f4ff" font-family="Inter,Arial" font-size="17" font-weight="600">♫  Midnight Signals</text><text x="255" y="962" fill="#93a2c2" font-family="Inter,Arial" font-size="15">The Northern Lights</text>
+<text x="650" y="963" fill="#e5e9fa" font-family="Arial" font-size="25">⇄     |◀      ▶      ▶|      ↻</text><text x="1330" y="962" fill="#8d7bff" font-family="Inter,Arial" font-size="22">▮▮▮</text>
+<text x="800" y="995" text-anchor="middle" fill="#8391b0" font-family="Inter,Arial" font-size="13">RECREACIÓN VISUAL ILUSTRATIVA · DISTRIBUCIÓN DE TRES COLUMNAS</text>
+</svg>
