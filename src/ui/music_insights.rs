@@ -337,10 +337,12 @@ pub(super) fn page(ui: &mut Ui) {
             let selected = state.selected == Some(index);
             if ui.selectable_label(selected, RichText::new(&hit.title).strong()).clicked() {
                 state.selected = Some(index);
+                // Invalidate any slower summary request for the previously selected result.
+                state.generation = state.generation.wrapping_add(1);
+                state.loading = false;
                 state.summary = state.summary_cache.get(&format!("{}:{}", hit.domain, hit.title)).cloned();
                 if state.summary.is_none() {
                     open_summary = Some(hit.clone());
-                    state.generation = state.generation.wrapping_add(1);
                     state.loading = true;
                     state.error = None;
                 }
