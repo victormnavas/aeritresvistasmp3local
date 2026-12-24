@@ -1950,7 +1950,7 @@ pub fn song_actions_rest(ui: &mut Ui, t: &Track, album: Option<&str>, queued: Op
             acts.push(Action::Open(Target::Artist(id.to_owned())));
         }
     menu_divider(ui);
-    if menu_action(ui, Some(icon::INFO), "Información de la canción") {
+    if menu_action(ui, Some(icon::MUSIC), "Información de la canción") {
         let query = format!("{} {}", t.title, t.artist_line());
         super::music_insights::prepare_song(ui.ctx(), &query);
         acts.push(Action::Go(Page::MusicInsights));
