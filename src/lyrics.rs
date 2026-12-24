@@ -698,7 +698,13 @@ impl Client {
             if q.bare_song.is_empty() {
                 return anyhow::Ok(vec![]);
             }
-            let hits = self.search_lrclib(q.bare_song, q.main_artist, q.album).await?;
+            // Album tags are often absent, translated, or written differently between
+            // releases. Keep the album as the precise first attempt, then fall back to
+            // title + artist so a harmless album mismatch doesn't hide an existing lyric.
+            let mut hits = self.search_lrclib(q.bare_song, q.main_artist, q.album).await?;
+            if hits.is_empty() && q.album.is_some() {
+                hits = self.search_lrclib(q.bare_song, q.main_artist, None).await?;
+            }
             anyhow::Ok(from_lrclib_manual(&hits, q.duration))
         };
         let (stream, unison, lrclib, netease) = tokio::join!(self.fetch_stream(&q), self.fetch_unison(&q), lrclib, netease);
