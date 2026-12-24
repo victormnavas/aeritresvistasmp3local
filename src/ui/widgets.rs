@@ -3,7 +3,7 @@
 
 use egui::{Align2, Color32, CornerRadius, Pos2, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 
-use super::Action;
+use super::{Action, Page};
 use crate::model::{Card, Link, Target, Thumb, Track, pick_thumb, sized};
 use crate::theme::{self, icon};
 use crate::ytm::SongRating;
