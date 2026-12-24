@@ -99,7 +99,7 @@ struct DesktopUrl {
 }
 
 fn state_id() -> egui::Id {
-    egui::Id::from(STATE_ID)
+    egui::Id::NULL.with(egui::IdSalt::new(STATE_ID))
 }
 
 fn clean_markup(input: &str) -> String {
