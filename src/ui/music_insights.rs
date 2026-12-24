@@ -133,76 +133,90 @@ fn search_key(kind: Kind, query: &str) -> String {
 }
 
 fn search_wikipedia(query: &str, kind: Kind) -> Result<Vec<Hit>, String> {
-    let client = reqwest::blocking::Client::builder()
-        .user_agent("Aeri-Music-Insights/1.0 (https://github.com/victormnavas/aeritresvistasmp3local)")
-        .timeout(Duration::from_secs(12))
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-
-    let terms = format!("{} {}", kind.query_term(), query.trim());
-    let mut last_error = None;
-    for domain in ["es.wikipedia.org", "en.wikipedia.org"] {
-        let url = format!("https://{domain}/w/api.php");
-        let response = client.get(url)
-            .query(&[
-                ("action", "query"),
-                ("list", "search"),
-                ("srsearch", terms.as_str()),
-                ("srlimit", "6"),
-                ("format", "json"),
-                ("utf8", "1"),
-            ])
-            .send()
-            .and_then(|r| r.error_for_status())
-            .and_then(|r| r.json::<SearchResponse>());
-        match response {
-            Ok(data) => {
-                let hits = data.query.map(|q| q.search).unwrap_or_default()
-                    .into_iter()
-                    .map(|p| Hit {
-                        title: p.title,
-                        snippet: clean_markup(&p.snippet),
-                        domain: domain.to_owned(),
-                    })
-                    .collect::<Vec<_>>();
-                if !hits.is_empty() {
-                    return Ok(hits);
-                }
+    runtime.block_on(async {
+        let client = reqwest::Client::builder()
+            .user_agent("Aeri-Music-Insights/1.0 (https://github.com/victormnavas/aeritresvistasmp3local)")
+            .timeout(Duration::from_secs(12))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let terms = format!("{} {}", kind.query_term(), query.trim());
+        let mut last_error = None;
+        for domain in ["es.wikipedia.org", "en.wikipedia.org"] {
+            let url = format!("https://{domain}/w/api.php");
+            let response = client.get(url)
+                .query(&[
+                    ("action", "query"),
+                    ("list", "search"),
+                    ("srsearch", terms.as_str()),
+                    ("srlimit", "6"),
+                    ("format", "json"),
+                    ("utf8", "1"),
+                ])
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status);
+            match response {
+                Ok(response) => match response.json::<SearchResponse>().await {
+                    Ok(data) => {
+                        let hits = data.query.map(|q| q.search).unwrap_or_default()
+                            .into_iter()
+                            .map(|p| Hit {
+                                title: p.title,
+                                snippet: clean_markup(&p.snippet),
+                                domain: domain.to_owned(),
+                            })
+                            .collect::<Vec<_>>();
+                        if !hits.is_empty() {
+                            return Ok(hits);
+                        }
+                    }
+                    Err(error) => last_error = Some(error.to_string()),
+                },
+                Err(error) => last_error = Some(error.to_string()),
             }
-            Err(e) => last_error = Some(e.to_string()),
         }
-    }
-    if let Some(error) = last_error {
-        Err(format!("No se pudo consultar Wikipedia: {error}"))
-    } else {
-        Ok(Vec::new())
-    }
+        if let Some(error) = last_error {
+            Err(format!("No se pudo consultar Wikipedia: {error}"))
+        } else {
+            Ok(Vec::new())
+        }
+    })
 }
 
 fn page_summary(hit: &Hit) -> Result<Summary, String> {
-    let client = reqwest::blocking::Client::builder()
-        .user_agent("Aeri-Music-Insights/1.0 (https://github.com/victormnavas/aeritresvistasmp3local)")
-        .timeout(Duration::from_secs(12))
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-    let encoded = url::form_urlencoded::byte_serialize(hit.title.as_bytes())
-        .collect::<String>()
-        .replace('+', "_");
-    let endpoint = format!("https://{}/api/rest_v1/page/summary/{encoded}", hit.domain);
-    let data = client.get(endpoint)
-        .send()
-        .and_then(|r| r.error_for_status())
-        .and_then(|r| r.json::<PageSummary>())
-        .map_err(|e| format!("No se pudo cargar la ficha: {e}"))?;
-    let url = data.content_urls
-        .and_then(|u| u.desktop)
-        .and_then(|u| u.page)
-        .unwrap_or_else(|| format!("https://{}/wiki/{}", hit.domain, encoded));
-    Ok(Summary {
-        title: data.title.unwrap_or_else(|| hit.title.clone()),
-        description: data.description.unwrap_or_default(),
-        extract: data.extract.unwrap_or_default(),
-        url,
+    runtime.block_on(async {
+        let client = reqwest::Client::builder()
+            .user_agent("Aeri-Music-Insights/1.0 (https://github.com/victormnavas/aeritresvistasmp3local)")
+            .timeout(Duration::from_secs(12))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let encoded = url::form_urlencoded::byte_serialize(hit.title.as_bytes())
+            .collect::<String>()
+            .replace('+', "_");
+        let endpoint = format!("https://{}/api/rest_v1/page/summary/{encoded}", hit.domain);
+        let response = client.get(endpoint).send().await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|e| format!("No se pudo cargar la ficha: {e}"))?;
+        let data = response.json::<PageSummary>().await
+            .map_err(|e| format!("No se pudo interpretar la ficha: {e}"))?;
+        let url = data.content_urls
+            .and_then(|u| u.desktop)
+            .and_then(|u| u.page)
+            .unwrap_or_else(|| format!("https://{}/wiki/{}", hit.domain, encoded));
+        Ok(Summary {
+            title: data.title.unwrap_or_else(|| hit.title.clone()),
+            description: data.description.unwrap_or_default(),
+            extract: data.extract.unwrap_or_default(),
+            url,
+        })
     })
 }
 
