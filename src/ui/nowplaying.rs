@@ -808,9 +808,41 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
         app.glow = None;
         app.restore_art();
     }
-    // The three-column layout keeps the artwork on the left, the selected Now Playing
-    // section in the middle, and Up next on the right. Every tab uses its existing panel
-    // implementation; selecting Up next gives the queue the full remaining width.
+    // Two-column alternative: artwork and controls on the left; the selected panel and
+    // the queue are stacked on the right, visible together.
+    if app.np_layout == 3 && !portrait_layout(ui.ctx(), content) && content.width() >= 900.0 {
+        let cover_right = content.left() + content.width() * 0.40;
+        let cover_rect = Rect::from_min_max(content.min, pos2(cover_right, content.bottom()));
+        let right_rect = Rect::from_min_max(pos2(cover_right + 10.0, content.top()), content.max);
+        let mut cover_ui = ui.new_child(egui::UiBuilder::new().max_rect(cover_rect));
+        cover_ui.set_clip_rect(cover_rect.intersect(ui.clip_rect()));
+        let px = (art_side(cs, cover_rect, app.fullscreen, ui.ctx().content_rect().width()) * ui.ctx().pixels_per_point()) as u32;
+        cover_column(app, &mut cover_ui, cover_rect, track, no_lyrics, now, px, None);
+
+        if app.np_tab == NpTab::UpNext {
+            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(right_rect));
+            queue_ui.set_clip_rect(right_rect.intersect(ui.clip_rect()));
+            super::shell::queue_list(app, &mut queue_ui, "np");
+        } else {
+            let panel_bottom = right_rect.top() + right_rect.height() * 0.58;
+            let panel_rect = Rect::from_min_max(right_rect.min, pos2(right_rect.right(), panel_bottom - 6.0));
+            let queue_rect = Rect::from_min_max(pos2(right_rect.left(), panel_bottom + 6.0), right_rect.max);
+            let mut panel_ui = ui.new_child(egui::UiBuilder::new().max_rect(panel_rect));
+            panel_ui.set_clip_rect(panel_rect.intersect(ui.clip_rect()));
+            match app.np_tab {
+                NpTab::Lyrics => lyrics_panel(app, &mut panel_ui, panel_rect, now, true),
+                NpTab::Related => super::related::panel(app, &mut panel_ui, now),
+                NpTab::Comments => super::comments::panel(app, &mut panel_ui),
+                NpTab::UpNext | NpTab::Art => {}
+            }
+            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
+            queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
+            super::shell::queue_list(app, &mut queue_ui, "np");
+        }
+        return;
+    }
+    // The three-column layout keeps artwork on the left, the selected section in the middle,
+    // and Up next on the right.
     if app.np_layout == 1 && !portrait_layout(ui.ctx(), content) && content.width() >= 900.0 {
         let cover_right = content.left() + content.width() * 0.34;
         let cover_rect = Rect::from_min_max(content.min, pos2(cover_right, content.bottom()));
