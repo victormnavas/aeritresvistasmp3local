@@ -32,14 +32,14 @@ fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
     };
     let tagged = lofty::read_from_path(&path).ok();
     let tag = tagged.as_ref().and_then(|file| file.primary_tag().or_else(|| file.first_tag()));
-    let title = tag.and_then(|tag| tag.title()).map(str::to_owned)
+    let title = tag.and_then(|tag| tag.title()).map(|value| value.into_owned())
         .filter(|title| !title.trim().is_empty())
         .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
     let artists = tag.and_then(|tag| tag.artist())
-        .map(|artist| vec![crate::model::Link { name: artist.to_owned(), id: None }])
+        .map(|artist| vec![crate::model::Link { name: artist.into_owned(), id: None }])
         .unwrap_or_default();
     let album = tag.and_then(|tag| tag.album())
-        .map(|album| crate::model::Link { name: album.to_owned(), id: None });
+        .map(|album| crate::model::Link { name: album.into_owned(), id: None });
     let duration = looked.duration.map(|duration| duration.as_secs().min(u64::from(u32::MAX)) as u32);
     Some(Track {
         id: format!("local:{}", path.to_string_lossy()),
