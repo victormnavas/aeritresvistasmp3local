@@ -28,6 +28,7 @@ mod lists;
 mod lyric_prefs;
 mod lyrics_ask;
 mod mini;
+mod music_insights;
 mod move_downloads;
 mod notes;
 mod presence;
@@ -106,6 +107,8 @@ pub enum Page {
     Transfer,
     /// Listen together.
     Jam,
+    /// Optional, on-demand music research.
+    MusicInsights,
 }
 
 #[derive(Clone, Copy, PartialEq, Hash, Debug)]
