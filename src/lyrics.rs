@@ -701,11 +701,13 @@ impl Client {
             // Album tags are often absent, translated, or written differently between
             // releases. Keep the album as the precise first attempt, then fall back to
             // title + artist so a harmless album mismatch doesn't hide an existing lyric.
-            let mut hits = self.search_lrclib(q.bare_song, q.main_artist, q.album).await?;
-            if hits.is_empty() && q.album.is_some() {
-                hits = self.search_lrclib(q.bare_song, q.main_artist, None).await?;
+            let hits = self.search_lrclib(q.bare_song, q.main_artist, q.album).await?;
+            let mut found = from_lrclib_manual(&hits, q.duration);
+            if found.is_empty() && q.album.is_some() {
+                let fallback = self.search_lrclib(q.bare_song, q.main_artist, None).await?;
+                found = from_lrclib_manual(&fallback, q.duration);
             }
-            anyhow::Ok(from_lrclib_manual(&hits, q.duration))
+            anyhow::Ok(found)
         };
         let (stream, unison, lrclib, netease) = tokio::join!(self.fetch_stream(&q), self.fetch_unison(&q), lrclib, netease);
         let mut sources = Vec::new();
