@@ -24,6 +24,50 @@ use crate::innertube::Want;
 use crate::jsc::Script;
 use crate::{innertube, jsc, tv, webmusic, ytdlp, ytm, ytmapi};
 
+/// Read lyrics already embedded in a local MP3. This makes the file itself the durable
+/// source on the next import, even when the computer is offline.
+fn read_local_mp3_lyrics(path: &std::path::Path, duration: Option<u32>) -> Option<lyrics::Lyrics> {
+    if !path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("mp3")) {
+        return None;
+    }
+    use lofty::file::TaggedFileExt;
+    use lofty::tag::ItemKey;
+    let tagged = lofty::read_from_path(path).ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let text = tag.get_string(ItemKey::UnsyncLyrics).or_else(|| tag.get_string(ItemKey::Lyrics))?;
+    let duration_ms = duration.unwrap_or(0).saturating_mul(1000).min(i32::MAX as u32) as i32;
+    lyrics::from_local_file(text, duration_ms)
+}
+
+/// Store the found lyrics in the MP3's ID3v2 USLT frame. Lofty edits only that tag item;
+/// the existing title, artist, album, artwork and audio frames are retained.
+fn write_local_mp3_lyrics(path: &std::path::Path, lyric: &lyrics::Lyrics) -> anyhow::Result<()> {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, FileType, TaggedFileExt};
+    use lofty::tag::{ItemKey, Tag, TagType};
+
+    anyhow::ensure!(
+        path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("mp3")),
+        "embedded lyric writing is currently supported for MP3 files"
+    );
+    let text = lyrics::to_lrc(lyric, 0);
+    anyhow::ensure!(!text.trim().is_empty(), "refusing to write empty lyrics");
+    let mut tagged = lofty::read_from_path(path)?;
+    anyhow::ensure!(tagged.file_type() == FileType::Mpeg, "the selected file is not an MP3");
+    if tagged.tag_mut(TagType::Id3v2).is_none() {
+        tagged.insert_tag(Tag::new(TagType::Id3v2));
+    }
+    let tag = tagged.tag_mut(TagType::Id3v2).expect("ID3v2 tag was inserted");
+    anyhow::ensure!(tag.insert_text(ItemKey::UnsyncLyrics, text.clone()), "Lofty could not store the MP3 lyrics tag");
+    tagged.save_to_path(path, WriteOptions::default())?;
+
+    // Verify the frame after writing; never report a successful save on an unverified tag.
+    let check = lofty::read_from_path(path)?;
+    let stored = check.primary_tag().or_else(|| check.first_tag()).and_then(|tag| tag.get_string(ItemKey::UnsyncLyrics));
+    anyhow::ensure!(stored == Some(text.as_str()), "MP3 lyrics tag did not verify after saving");
+    Ok(())
+}
+
 #[derive(Default)]
 pub struct UnlikeVersions {
     /// The known music videos that Liked Music lists as their audio versions.
@@ -2826,10 +2870,56 @@ impl Backend {
         watch.abort();
     }
 
+    /// Local files use their embedded MP3 lyrics first, then search by their actual
+    /// title/artist/album metadata. No YouTube Music lookup is made for a local path.
+    async fn local_lyrics_for(&self, t: &Track, path: PathBuf) -> (LyricsSet, bool) {
+        let duration = t.duration;
+        let read_path = path.clone();
+        if let Ok(Some(saved)) = tokio::task::spawn_blocking(move || read_local_mp3_lyrics(&read_path, duration)).await {
+            return (LyricsSet { sources: vec![saved], incomplete: false }, false);
+        }
+
+        let (bare_song, main_artist) = ytm::lyrics_names(t);
+        let title = if bare_song.trim().is_empty() { t.title.as_str() } else { bare_song.as_str() };
+        let artist_line = t.artist_line();
+        let artist = if main_artist.trim().is_empty() { artist_line.as_str() } else { main_artist.as_str() };
+        let result = self.lyrics.search_manual(
+            "local-file",
+            title,
+            artist,
+            t.album.as_ref().map(|album| album.name.as_str()),
+            duration,
+        ).await;
+        let set = match result {
+            Ok(set) => set,
+            Err(error) => {
+                log::warn!("local lyrics search for {:?} by {:?}: {error:#}", title, artist);
+                LyricsSet { incomplete: true, ..Default::default() }
+            }
+        };
+
+        // Persist a found lyric in the same MP3, so future imports work offline too.
+        // Failure to write the tag must not hide lyrics that were already found.
+        if path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("mp3"))
+            && let Some(found) = set.sources.iter().find(|lyric| lyrics::usable(lyric)).cloned()
+        {
+            let save_path = path.clone();
+            match tokio::task::spawn_blocking(move || write_local_mp3_lyrics(&save_path, &found)).await {
+                Ok(Ok(())) => log::info!("local lyrics: embedded in {}", path.display()),
+                Ok(Err(error)) => log::warn!("local lyrics: couldn't embed in {}: {error:#}", path.display()),
+                Err(error) => log::warn!("local lyrics: writer task failed for {}: {error}", path.display()),
+            }
+        }
+        (set, false)
+    }
+
     /// A song's lyrics and whether they are user-saved custom lyrics. A downloaded song's
     /// are kept: shown at once from what was saved (offline too), and saved again from a
     /// fresh look in the background unless custom lyrics exist.
     async fn lyrics_for(&self, t: &Track) -> (LyricsSet, bool) {
+        if let Some(path) = t.id.strip_prefix("local:") {
+            return self.local_lyrics_for(t, PathBuf::from(path)).await;
+        }
         let custom = tokio::task::spawn_blocking({
             let store = self.lyrics.clone();
             let id = t.id.clone();
