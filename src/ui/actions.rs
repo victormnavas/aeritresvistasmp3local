@@ -13,7 +13,101 @@ use super::queue::{QueueFill, QueueList};
 use super::undo::Undo;
 use super::{Action, App, Dialog, LibTab, NpTab, Page, SongCredits, Unlike, jam, palette, transfer};
 
+fn local_audio_extension(path: &std::path::Path) -> bool {
+    path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| {
+        matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac" | "wav" | "m4a" | "aac" | "ogg" | "opus")
+    })
+}
+
+/// Validate one file before adding it; store only its path and compact metadata.
+fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
+    use lofty::prelude::*;
+    let path = std::fs::canonicalize(&path).unwrap_or(path);
+    let looked = match crate::stream::look_file(&path) {
+        Ok(looked) => looked,
+        Err(error) => {
+            log::warn!("local music import {}: {error:#}", path.display());
+            return None;
+        }
+    };
+    let tagged = lofty::read_from_path(&path).ok();
+    let tag = tagged.as_ref().and_then(|file| file.primary_tag().or_else(|| file.first_tag()));
+    let title = tag.and_then(|tag| tag.title()).map(|value| value.into_owned())
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+    let artists = tag.and_then(|tag| tag.artist())
+        .map(|artist| vec![crate::model::Link { name: artist.into_owned(), id: None }])
+        .unwrap_or_default();
+    let album = tag.and_then(|tag| tag.album())
+        .map(|album| crate::model::Link { name: album.into_owned(), id: None });
+    let duration = looked.duration.map(|duration| duration.as_secs().min(u64::from(u32::MAX)) as u32);
+    Some(Track {
+        id: format!("local:{}", path.to_string_lossy()),
+        title,
+        artists,
+        album,
+        duration,
+        ..Default::default()
+    })
+}
+
 impl App {
+    /// Pick audio files; validation and tag reading happen on a worker thread.
+    pub(super) fn import_local_files(&mut self, ctx: &egui::Context) {
+        let Some(paths) = rfd::FileDialog::new()
+            .add_filter("Audio files", &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"])
+            .pick_files()
+        else { return };
+        self.scan_local_paths(paths, ctx);
+    }
+
+    /// Import every supported audio file in a chosen folder, including its subfolders.
+    pub(super) fn import_local_folder(&mut self, ctx: &egui::Context) {
+        let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
+        let result = self.local_imported.clone();
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let mut pending = vec![folder];
+            let mut paths = Vec::new();
+            while let Some(dir) = pending.pop() {
+                let entries = match std::fs::read_dir(&dir) {
+                    Ok(entries) => entries,
+                    Err(error) => {
+                        log::warn!("local music folder {}: {error}", dir.display());
+                        continue;
+                    }
+                };
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    match entry.file_type() {
+                        Ok(kind) if kind.is_dir() => pending.push(path),
+                        Ok(kind) if kind.is_file() && local_audio_extension(&path) => paths.push(path),
+                        _ => {}
+                    }
+                }
+            }
+            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
+            let mut pending = result.lock().unwrap();
+            let mut merged = pending.take().unwrap_or_default();
+            merged.extend(tracks);
+            *pending = Some(merged);
+            wake.request_repaint();
+        });
+    }
+
+    fn scan_local_paths(&self, paths: Vec<std::path::PathBuf>, ctx: &egui::Context) {
+        let result = self.local_imported.clone();
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
+            let mut pending = result.lock().unwrap();
+            let mut merged = pending.take().unwrap_or_default();
+            merged.extend(tracks);
+            *pending = Some(merged);
+            wake.request_repaint();
+        });
+    }
+
     pub(super) fn heard_like_action(&self, like: bool) -> Option<Action> {
         Some(Action::LikeHeard { like, video_id: self.playing_id()?.to_owned(), generation: self.generation })
     }
@@ -160,6 +254,12 @@ impl App {
                 self.backend.request(Req::PlayCollection { target });
             }
             Action::Open(Target::Song(t)) | Action::Radio(t) if self.explicit_hidden(&t) => {}
+            // Local files play directly and never ask YouTube Music for a radio.
+            Action::Open(Target::Song(t)) | Action::Radio(t) if t.id.starts_with("local:") => {
+                self.queue_source = None;
+                self.queue_list = None;
+                self.play_for_radio(t);
+            }
             // Hosting a jam, a song clicked plays now and what people queued stays after it.
             // Its Radio button and Start radio still put a radio in the queue's place.
             Action::Open(Target::Song(t)) if self.jam.is_host() => {
@@ -934,6 +1034,17 @@ impl App {
 
     /// Now playing on its lyrics, or, on them already, on its art (L and the lyrics button).
     /// It stays open, as for Q, so full screen stays too.
+    pub(super) fn toggle_home_lyrics(&mut self) {
+        if self.current().is_none() || self.no_lyrics() {
+            return;
+        }
+        self.home_lyrics_open = !self.home_lyrics_open;
+        if self.home_lyrics_open {
+            self.queue_open = false;
+            self.np_open = false;
+        }
+    }
+
     pub(super) fn toggle_lyrics(&mut self) {
         if self.current().is_none() {
             return;
@@ -942,6 +1053,7 @@ impl App {
         if self.np_open && self.np_tab == NpTab::Lyrics && !self.no_lyrics() {
             self.np_tab = NpTab::Art;
         } else {
+            self.home_lyrics_open = false;
             (self.np_open, self.np_tab) = (true, NpTab::Lyrics);
         }
     }
@@ -949,6 +1061,7 @@ impl App {
     /// Open or close now playing, carrying the queue drawer's open state into Up next (#1075).
     pub(super) fn set_np_open(&mut self, open: bool) {
         if open && !self.np_open {
+            self.home_lyrics_open = false;
             self.np_tab = np_tab_on_open(self.np_tab, self.queue_open);
         }
         self.np_open = open;
@@ -957,6 +1070,9 @@ impl App {
     /// Now playing open or shut (N), on the panel it was on. Full screen goes with it.
     pub(super) fn toggle_now_playing(&mut self) {
         let (open, tab) = now_playing_toggled(self.np_open, self.np_tab, self.current().is_some());
+        if open && !self.np_open {
+            self.home_lyrics_open = false;
+        }
         self.np_tab = if open && !self.np_open { np_tab_on_open(tab, self.queue_open) } else { tab };
         self.np_open = open;
     }
@@ -979,6 +1095,9 @@ impl App {
     }
 
     pub(super) fn toggle_queue(&mut self) {
+        if !self.np_open {
+            self.home_lyrics_open = false;
+        }
         (self.np_tab, self.queue_open) = queue_toggled(self.np_open, self.np_tab, self.queue_open);
     }
 

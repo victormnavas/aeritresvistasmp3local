@@ -183,6 +183,7 @@ struct Cfg {
     target_ratio: f32,
     agent_align: AgentAlign,
     centered: bool,
+    right_aligned: bool,
     fill: Fill,
     /// Only the row being sung can light, filling word by word (the pill).
     active_row: bool,
@@ -390,6 +391,7 @@ impl Cfg {
             target_ratio: own.anchor.unwrap_or(s.anchor).clamp(0.1, 0.7),
             agent_align: s.agent_align,
             centered,
+            right_aligned: own.right_aligned,
             fill: s.fill,
             active_row: own.active_row,
             wave: s.letter_wave,
@@ -1138,14 +1140,10 @@ fn align_rows(mut g: Arc<Galley>, align: Align) -> Arc<Galley> {
 fn build_block(fonts: &mut FontsView<'_>, cfg: &Cfg, l: &Line, index: usize, width: f32, roman: Option<Roman>, trans: Option<&str>, agent: Option<&str>, romanized: bool) -> Block {
     let em = cfg.size;
     let rtl = crate::bidi::rtl_base(&l.text);
-    let own = if cfg.centered { Align::Center } else { Align::Left };
-    let align = match (cfg.agent_align, agent) {
-        (AgentAlign::Stock, Some("v2" | "v3")) => Align::Right,
-        (AgentAlign::Stock, Some("v1000")) => Align::Center,
-        (AgentAlign::OnlyV1Left, Some("v1") | None) => Align::Left,
-        (AgentAlign::OnlyV1Left, Some(_)) => Align::Right,
-        _ => own,
-    };
+    let own = if cfg.right_aligned { Align::Right } else if cfg.centered { Align::Center } else { Align::Left };
+    // The listener's explicit alignment preference takes precedence over provider-specific
+    // singer placement; right-to-left scripts are mirrored just below.
+    let align = own;
     // Right-to-left lines start on the right (and the second singer's on the left).
     let align = match align {
         Align::Left if rtl => Align::Right,
@@ -1420,6 +1418,7 @@ struct CfgKey {
     active_row: bool,
     weight: Option<Weight>,
     centered: bool,
+    right_aligned: bool,
     fullscreen: bool,
     soft: bool,
     fonts: u32,
@@ -1477,12 +1476,13 @@ pub struct Own {
     pub follow: bool,
     /// Light only the row being sung, with its words filling as they are sung (the pill).
     pub active_row: bool,
+    pub right_aligned: bool,
     pub next_line: bool,
 }
 
 impl Default for Own {
     fn default() -> Self {
-        Self { scale: 1.0, weight: None, deco_scale: 1.0, size: None, anchor: None, padding: None, ink: None, follow: false, active_row: false, next_line: false }
+        Self { scale: 1.0, weight: None, deco_scale: 1.0, size: None, anchor: None, padding: None, ink: None, follow: false, active_row: false, right_aligned: false, next_line: false }
     }
 }
 
@@ -1594,6 +1594,7 @@ impl View {
             active_row: f.own.active_row,
             weight: f.own.weight,
             centered: f.centered,
+            right_aligned: f.own.right_aligned,
             fullscreen: f.fullscreen,
             soft: f.soft,
             fonts: theme::fonts_generation(),
@@ -1612,7 +1613,7 @@ impl View {
         };
         // What a line's own picture depends on. The view's height isn't in it: that only moves
         // the lines, and a new blurred image per line for every step of a resize piled up.
-        let image_key = hash((f.key, rect.width().round() as i32, (cfg.size.to_bits(), cfg.deco_scale.to_bits()), (cfg.padding.to_bits(), cfg.max_scale().to_bits(), cfg.centered, cfg.ink.map(|c| c.to_array())), &cfg.font, (cfg.weight as u8, cfg.bg_weight as u8), cfg.spacing.to_bits(), cfg.line_height.to_bits(), (cfg.agent_align as u8, cfg.wave.on), theme::fonts_generation(), cfg.deco_key()));
+        let image_key = hash((f.key, rect.width().round() as i32, (cfg.size.to_bits(), cfg.deco_scale.to_bits()), (cfg.padding.to_bits(), cfg.max_scale().to_bits(), cfg.centered, cfg.right_aligned, cfg.ink.map(|c| c.to_array())), &cfg.font, (cfg.weight as u8, cfg.bg_weight as u8), cfg.spacing.to_bits(), cfg.line_height.to_bits(), (cfg.agent_align as u8, cfg.wave.on), theme::fonts_generation(), cfg.deco_key()));
         // The mini card's lyrics area changes height as its chrome slides. In soft mode the
         // view simply centres the line being sung, so the height isn't part of its layout:
         // rebuilding the lines for every step of the slide only made them jitter.
@@ -2399,7 +2400,7 @@ impl View {
                 start: 0.0,
                 dur: 0.0,
                 instrumental: false,
-                align: if cfg.centered || cfg.credits_center { Align::Center } else { Align::Left },
+                align: if cfg.right_aligned { Align::Right } else if cfg.centered || cfg.credits_center { Align::Center } else { Align::Left },
                 colors: (cfg.active, Color32::WHITE),
                 top: 0.0,
                 height: h + cfg.padding * 2.0,

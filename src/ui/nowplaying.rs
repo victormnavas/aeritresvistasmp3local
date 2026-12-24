@@ -808,6 +808,71 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
         app.glow = None;
         app.restore_art();
     }
+    // Two-column alternative: artwork and controls on the left; the selected panel and
+    // the queue are stacked on the right, visible together.
+    if app.np_layout == 3 && !portrait_layout(ui.ctx(), content) && content.width() >= 900.0 {
+        let cover_right = content.left() + content.width() * 0.40;
+        let cover_rect = Rect::from_min_max(content.min, pos2(cover_right, content.bottom()));
+        let right_rect = Rect::from_min_max(pos2(cover_right + 10.0, content.top()), content.max);
+        let mut cover_ui = ui.new_child(egui::UiBuilder::new().max_rect(cover_rect));
+        cover_ui.set_clip_rect(cover_rect.intersect(ui.clip_rect()));
+        let px = (art_side(cs, cover_rect, app.fullscreen, ui.ctx().content_rect().width()) * ui.ctx().pixels_per_point()) as u32;
+        cover_column(app, &mut cover_ui, cover_rect, track, no_lyrics, now, px, None);
+
+        if app.np_tab == NpTab::UpNext {
+            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(right_rect));
+            queue_ui.set_clip_rect(right_rect.intersect(ui.clip_rect()));
+            super::shell::queue_list(app, &mut queue_ui, "np");
+        } else {
+            let panel_bottom = right_rect.top() + right_rect.height() * 0.58;
+            let panel_rect = Rect::from_min_max(right_rect.min, pos2(right_rect.right(), panel_bottom - 6.0));
+            let queue_rect = Rect::from_min_max(pos2(right_rect.left(), panel_bottom + 6.0), right_rect.max);
+            let mut panel_ui = ui.new_child(egui::UiBuilder::new().max_rect(panel_rect));
+            panel_ui.set_clip_rect(panel_rect.intersect(ui.clip_rect()));
+            match app.np_tab {
+                NpTab::Lyrics => lyrics_panel(app, &mut panel_ui, panel_rect, now, true),
+                NpTab::Related => super::related::panel(app, &mut panel_ui, now),
+                NpTab::Comments => super::comments::panel(app, &mut panel_ui),
+                NpTab::UpNext | NpTab::Art => {}
+            }
+            let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
+            queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
+            super::shell::queue_list(app, &mut queue_ui, "np");
+        }
+        return;
+    }
+    // The three-column layout keeps artwork on the left, the selected section in the middle,
+    // and Up next on the right.
+    if app.np_layout == 1 && !portrait_layout(ui.ctx(), content) && content.width() >= 900.0 {
+        let cover_right = content.left() + content.width() * 0.34;
+        let cover_rect = Rect::from_min_max(content.min, pos2(cover_right, content.bottom()));
+        let remaining = Rect::from_min_max(pos2(cover_right + 8.0, content.top()), content.max);
+        let mut cover_ui = ui.new_child(egui::UiBuilder::new().max_rect(cover_rect));
+        cover_ui.set_clip_rect(cover_rect.intersect(ui.clip_rect()));
+        let px = (art_side(cs, cover_rect, app.fullscreen, ui.ctx().content_rect().width()) * ui.ctx().pixels_per_point()) as u32;
+        cover_column(app, &mut cover_ui, cover_rect, track, no_lyrics, now, px, None);
+
+        let middle_frac = 0.52;
+        let middle_right = remaining.left() + remaining.width() * middle_frac;
+        let middle_rect = Rect::from_min_max(remaining.min, pos2(middle_right - 6.0, remaining.bottom()));
+        let queue_rect = if app.np_tab == NpTab::UpNext {
+            remaining
+        } else {
+            Rect::from_min_max(pos2(middle_right + 6.0, remaining.top()), remaining.max)
+        };
+        let mut middle_ui = ui.new_child(egui::UiBuilder::new().max_rect(middle_rect));
+        middle_ui.set_clip_rect(middle_rect.intersect(ui.clip_rect()));
+        match app.np_tab {
+            NpTab::Lyrics => lyrics_panel(app, &mut middle_ui, middle_rect, now, true),
+            NpTab::Related => super::related::panel(app, &mut middle_ui, now),
+            NpTab::Comments => super::comments::panel(app, &mut middle_ui),
+            NpTab::UpNext | NpTab::Art => {}
+        }
+        let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
+        queue_ui.set_clip_rect(queue_rect.intersect(ui.clip_rect()));
+        super::shell::queue_list(app, &mut queue_ui, "np");
+        return;
+    }
     let PanelMotion { tab: panel_tab, p, panel_vis, art_vis } = panel_motion(app, ui.ctx(), &track.id, no_lyrics, now);
     let ppp = ui.ctx().pixels_per_point();
     let window_w = ui.ctx().content_rect().width();
@@ -2353,7 +2418,18 @@ pub(super) fn video_frame(app: &mut App, ctx: &egui::Context, track: &crate::mod
 
 // ------------------------------------------------------------------ lyrics
 
-fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, centered: bool) {
+pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _centered: bool) {
+    // The alignment is a listener preference shared by Home and Now Playing.
+    let alignment = app.lyrics_alignment;
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Lyrics alignment").color(theme::text_dim()).size(12.0));
+        for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
+            if ui.selectable_label(alignment == value, label).clicked() {
+                app.lyrics_alignment = value;
+            }
+        }
+    });
+    let rect = Rect::from_min_max(pos2(rect.left(), rect.top() + 26.0), rect.max);
     // Lent out for the frame rather than cloned (the drawing needs `app` mutably).
     let Some((id, set)) = app.lyrics.take() else {
         ui.add_space(rect.height() * 0.35);
@@ -2374,9 +2450,9 @@ fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, centered: bool
     if let Some(lyrics) = chosen {
         let panel = Rect::from_min_max(rect.min, pos2(rect.right(), rect.bottom() - 4.0));
         if lyrics.sync == Sync::None {
-            plain_lyrics(app, ui, panel, &id, lyrics);
+            plain_lyrics(app, ui, panel, &id, lyrics, alignment);
         } else {
-            synced(app, ui, panel, &id, lyrics, now, centered);
+            synced(app, ui, panel, &id, lyrics, now, alignment);
         }
     } else {
         ui.add_space(rect.height() * 0.4);
@@ -2459,10 +2535,10 @@ pub(super) fn hash_roman(roman: &[Option<karaoke::Roman<'_>>], h: &mut impl std:
     }
 }
 
-fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now: f64, narrow: bool) {
+fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now: f64, alignment: u8) {
     let style = app.lyric_prefs.style(app.look());
     let accent = app.accent_color();
-    let centered = narrow;
+    let centered = alignment == 1;
     let playing = app.playing();
     // Audible position: the device plays what the player hands it a buffer later.
     let pos = app.audio.status.position_smooth().as_secs_f64() - app.audio.status.lyric_latency().as_secs_f64();
@@ -2485,7 +2561,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
         trans.hash(&mut h);
         h.finish()
     };
-    let own = karaoke::Own { scale: app.lyric_prefs.text_scale, weight: app.lyric_prefs.weight, deco_scale: app.lyric_prefs.deco_scale, ..Default::default() };
+    let own = karaoke::Own { scale: app.lyric_prefs.text_scale, weight: app.lyric_prefs.weight, deco_scale: app.lyric_prefs.deco_scale, right_aligned: alignment == 2, ..Default::default() };
     let fullscreen = app.fullscreen;
     let glass_chip = app.look().app.glass.instrumental;
     let quick_scroll = app.quick_lyric_scroll;
@@ -2561,7 +2637,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
     }
 }
 
-fn plain_lyrics(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics) {
+fn plain_lyrics(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, alignment: u8) {
     let extras = matching_extras(app.lyrics_extras.as_ref(), id, lyrics, app.lyric_prefs.target_for(lyrics.language.as_deref()));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     let mut copied = None;
@@ -2584,11 +2660,18 @@ fn plain_lyrics(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyric
                 let g = super::widgets::galley_wrapped(ui, text, font, color, width, usize::MAX);
                 // Right-click only: no Tab stop, as there's nothing for a key to do.
                 let (r, resp) = ui.allocate_exact_size(vec2(width, g.size().y), Sense::CLICK);
-                let x = if crate::bidi::rtl_base(text) { r.right() - g.size().x } else { r.left() };
+                let x = match (alignment, crate::bidi::rtl_base(text)) {
+                    (1, _) => r.center().x - g.size().x * 0.5,
+                    (2, false) | (0, true) => r.right() - g.size().x,
+                    _ => r.left(),
+                };
                 ui.painter().galley(pos2(x, r.top()), g, color);
                 resp
             } else {
-                ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(color)).sense(Sense::CLICK))
+                let label = egui::Label::new(egui::RichText::new(text).font(font).color(color))
+                    .halign(match alignment { 1 => egui::Align::Center, 2 => egui::Align::Max, _ => egui::Align::Min })
+                    .sense(Sense::CLICK);
+                ui.add(label)
             };
             copied = karaoke::copy_menu(&resp, lyrics, i).or(copied);
             ui.add_space(size * 0.25);

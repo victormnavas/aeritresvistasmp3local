@@ -491,7 +491,7 @@ fn sort_options(page: &Page) -> Vec<(Sort, &'static str)> {
         Page::Library(LibTab::Songs) => (crate::tr!("ui-recently-liked"), true),
         Page::Library(LibTab::Saved) => (crate::tr!("ui-recently-added"), true),
         Page::Library(LibTab::History) => (crate::tr!("ui-recently-played"), true),
-        Page::Library(LibTab::Uploads) => (crate::tr!("ui-recently-added"), true),
+        Page::Library(LibTab::Uploads | LibTab::OwnFiles) => (crate::tr!("ui-recently-added"), true),
         Page::Library(LibTab::Downloads) => (crate::tr!("ui-newest-first"), true),
         Page::Library(LibTab::Playlists | LibTab::Albums | LibTab::Artists | LibTab::Podcasts) => return vec![(Sort::Default, crate::tr!("ui-recent")), (Sort::Title, "A–Z"), (Sort::TitleDesc, "Z–A")],
         _ => return Vec::new(),
@@ -572,6 +572,7 @@ fn selectable<'a>(app: &'a App, page: &Page) -> Option<(&'a [Track], bool)> {
         Page::Library(LibTab::Saved) => app.opened(super::LIBRARY_SONGS).map(|o| (o.c.tracks.as_slice(), false)),
         Page::Library(LibTab::History) => app.history.as_deref().map(|h| (h, false)),
         Page::Library(LibTab::Uploads) => app.uploads.as_deref().map(|u| (u, false)),
+        Page::Library(LibTab::OwnFiles) => Some((app.own_files.as_slice(), false)),
         Page::Library(LibTab::Downloads) => app.downloads.as_deref().map(|d| (d, false)),
         _ => None,
     }
@@ -636,7 +637,7 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                             if button(ui, crate::tr!("ui-add-queue"), icon::LIST_MUSIC, false).clicked() {
                                 acts.extend(picked.iter().cloned().map(Action::Enqueue));
                             }
-                            if !matches!(page, Page::Library(LibTab::Downloads)) && button(ui, crate::tr!("settings-download"), icon::DOWNLOAD, false).clicked() {
+                            if !matches!(page, Page::Library(LibTab::Downloads | LibTab::OwnFiles)) && button(ui, crate::tr!("settings-download"), icon::DOWNLOAD, false).clicked() {
                                 acts.push(Action::DownloadMany(None, String::new(), Some(picked.clone())));
                             }
                         }
@@ -2157,7 +2158,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
     });
     ui.add_space(12.0);
     // Downloads are on this computer; the rest is the account's.
-    if !app.logged_in && tab != LibTab::Downloads {
+    if !app.logged_in && !matches!(tab, LibTab::Downloads | LibTab::OwnFiles) {
         ui.add_space(10.0);
         widgets::note(ui, crate::tr!("nav-library-sign-in"), egui::TextStyle::Body.resolve(ui.style()), theme::text_dim());
         ui.add_space(12.0);
@@ -2227,6 +2228,35 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 ui.label(RichText::new(crate::tr!("nav-no-uploads")).color(theme::text_dim()));
             }
             list(ui, &rows, &app.liked, up, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
+        }
+        LibTab::OwnFiles => {
+            ui.horizontal(|ui| {
+                if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
+                    app.import_local_files(ui.ctx());
+                }
+                if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
+                    app.import_local_folder(ui.ctx());
+                }
+                if !app.own_files.is_empty() {
+                    if pill(ui, crate::tr!("ui-play"), Some(icon::PLAY), false).clicked() {
+                        app.actions.push(play_all(&app.find, &app.page, &app.own_files));
+                    }
+                    if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() {
+                        app.actions.push(Action::Shuffle(app.own_files.clone()));
+                    }
+                    select_pill(ui, &mut app.selection, &app.page);
+                    find_box_right(ui, &mut app.find, &mut app.selection, &app.page, &app.own_files);
+                }
+            });
+            ui.add_space(8.0);
+            ui.label(RichText::new("Tu música local, independiente de YouTube Music. Los archivos se reproducen directamente desde el disco.").font(theme::regular(13.0)).color(theme::text_dim()));
+            ui.add_space(12.0);
+            if app.own_files.is_empty() {
+                ui.add_space(20.0);
+                ui.label(RichText::new("Todavía no has añadido archivos de música.").color(theme::text_dim()));
+                return;
+            }
+            list(ui, &rows, &app.liked, &app.own_files, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
         }
         LibTab::Downloads => {
             if super::offline_playlists::draw(app, ui, &rows) {
@@ -2327,7 +2357,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 LibTab::Albums => &lib.albums,
                 LibTab::Artists => &lib.artists,
                 LibTab::Podcasts => &lib.podcasts,
-                LibTab::Songs | LibTab::Saved | LibTab::History | LibTab::Uploads | LibTab::Downloads => unreachable!(),
+                LibTab::Songs | LibTab::Saved | LibTab::History | LibTab::Uploads | LibTab::OwnFiles | LibTab::Downloads => unreachable!(),
             };
             let page = &app.page;
             ui.horizontal(|ui| {
@@ -4146,6 +4176,22 @@ fn settings_appearance(app: &mut App, ui: &mut Ui) {
         divider(ui);
         setting_row(ui, tr!("settings-quality-badge"), Some(tr!("settings-quality-badge-desc")), |ui| {
             toggle(ui, &mut app.quality_badge, tr!("settings-quality-badge"));
+        });
+        divider(ui);
+        setting_row(ui, tr!("settings-now-playing-layout"), Some(tr!("settings-now-playing-layout-desc")), |ui| {
+            let labels = [tr!("settings-now-playing-original"), tr!("settings-now-playing-columns"), tr!("settings-now-playing-stacked")];
+            let values = [0, 1, 3];
+            let current = labels.iter().zip(values).find(|(_, value)| *value == app.np_layout).map_or(labels[0], |(label, _)| *label);
+            let btn = dropdown_button(ui, current, 230.0, tr!("settings-now-playing-layout"));
+            widgets::menu_popup(&btn).show(|ui| {
+                widgets::menu_body(ui, 250.0);
+                for (label, value) in labels.iter().zip(values) {
+                    if option_row(ui, label, app.np_layout == value).clicked() {
+                        app.np_layout = value;
+                        ui.close();
+                    }
+                }
+            });
         });
         divider(ui);
         setting_row(ui, tr!("settings-centered-search-bar"), Some(tr!("settings-centered-search-bar-desc")), |ui| {

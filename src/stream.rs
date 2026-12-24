@@ -13,7 +13,7 @@
 
 use std::future::Future;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -179,6 +179,8 @@ pub struct Shared {
     inner: Mutex<Inner>,
     ready: Condvar,
     pub total: u64,
+    /// A song opened directly from the listener's disk, without buffering the whole file.
+    local_path: Option<PathBuf>,
     /// Track length reported by the stream metadata (0 if unknown).
     pub duration_ms: u64,
     /// YouTube's loudness for this stream, in dB above its -14 LUFS target.
@@ -239,6 +241,16 @@ impl Shared {
         Self::build(block_count(total), total, total > WINDOWED_FROM, duration_ms, loudness_db, opus, false, false, None, None, head_only)
     }
 
+    /// A local file, read progressively from disk by rodio rather than copied into RAM.
+    pub fn local(path: PathBuf, duration_ms: u64) -> Arc<Self> {
+        let mut shared = Self::build(0, 0, false, duration_ms, None, false, false, true, None, None, false);
+        Arc::get_mut(&mut shared).expect("new local stream is uniquely owned").local_path = Some(path);
+        if duration_ms > 0 {
+            shared.set_length(duration_ms);
+        }
+        shared
+    }
+
     /// A buffer for a podcast feed's file of `total` bytes.
     pub fn feed(total: u64, duration_ms: u64, head_only: bool) -> Arc<Self> {
         Self::build(block_count(total), total, total > WINDOWED_FROM, duration_ms, None, false, true, false, None, None, head_only)
@@ -293,6 +305,7 @@ impl Shared {
             }),
             ready: Condvar::new(),
             total,
+            local_path: None,
             duration_ms,
             loudness_db,
             carried: std::sync::OnceLock::new(),
@@ -1521,7 +1534,31 @@ impl Seek for StreamReader {
 /// fragment; seekable ones index every fragment first (i.e. effectively wait for the
 /// download). Opus ones are always seekable: WebM's index is at the start.
 pub fn decoder(shared: Arc<Shared>, seekable: bool) -> anyhow::Result<TrackDecoder> {
+    if let Some(path) = shared.local_path.as_deref() {
+        return decoder_file(path, seekable);
+    }
     decoder_over(StreamReader::new(shared), seekable)
+}
+
+/// Open a local audio file directly from disk. Only the decoder's small read buffer is
+/// resident; large music files are never loaded wholesale into memory.
+fn decoder_file(path: &Path, _seekable: bool) -> anyhow::Result<TrackDecoder> {
+    let mut head = Vec::new();
+    std::fs::File::open(path)?.take(BLOCK).read_to_end(&mut head)?;
+    if opus_container(&head) {
+        let len = std::fs::metadata(path)?.len();
+        anyhow::ensure!(len <= crate::downloads::WHOLE_MOST, "Opus file is too large to decode safely");
+        let shared = Shared::from_bytes(std::fs::read(path)?, 0, None);
+        return decoder_over(StreamReader::new(shared), true);
+    }
+    let file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let decoder = rodio::Decoder::builder()
+        .with_data(std::io::BufReader::new(file))
+        .with_byte_len(len)
+        .with_seekable(true)
+        .build()?;
+    Ok(TrackDecoder::Local(decoder))
 }
 
 /// What reading a stretch of a stream from memory alone (`decoder_in_memory`) takes.
@@ -1722,6 +1759,9 @@ pub fn warm_at(shared: &Arc<Shared>, at: Duration) -> anyhow::Result<()> {
 /// on the download for as much of the file as that takes (its start; an MP4's index,
 /// wherever it is), and leaves the download as it was (`StreamReader::looking`).
 pub fn look(shared: &Arc<Shared>) -> anyhow::Result<Looked> {
+    if let Some(path) = shared.local_path.as_deref() {
+        return look_file(path);
+    }
     use symphonia::core::codecs::CODEC_TYPE_NULL;
     if let Some(track) = &shared.fragments {
         return look_fragments(shared, track);
@@ -2150,6 +2190,8 @@ fn parse_mp4_elst(mut head: &[u8]) -> Option<Mp4Elst> {
 /// of one of the user's sources: FLAC, ALAC, WAV) or Opus.
 pub enum TrackDecoder {
     Aac(Mp4Trim<rodio::Decoder<StreamReader>>),
+    /// A local file's decoder reads from disk as it plays.
+    Local(rodio::Decoder<std::io::BufReader<std::fs::File>>),
     /// Boxed: its decoder state is about 11 KB.
     Opus(Box<crate::opus::OpusSource>),
     /// AAC from HLS segments.
@@ -2164,6 +2206,7 @@ impl Iterator for TrackDecoder {
     fn next(&mut self) -> Option<rodio::Sample> {
         match self {
             Self::Aac(d) => d.next(),
+            Self::Local(d) => d.next(),
             Self::Opus(d) => d.next(),
             Self::Hls(d) => d.next(),
             Self::Dash(d) => d.next(),
@@ -2175,6 +2218,7 @@ impl rodio::Source for TrackDecoder {
     fn current_span_len(&self) -> Option<usize> {
         match self {
             Self::Aac(d) => d.current_span_len(),
+            Self::Local(d) => d.current_span_len(),
             Self::Opus(d) => d.current_span_len(),
             Self::Hls(d) => d.current_span_len(),
             Self::Dash(d) => d.current_span_len(),
@@ -2183,6 +2227,7 @@ impl rodio::Source for TrackDecoder {
     fn channels(&self) -> rodio::ChannelCount {
         match self {
             Self::Aac(d) => d.channels(),
+            Self::Local(d) => d.channels(),
             Self::Opus(d) => d.channels(),
             Self::Hls(d) => d.channels(),
             Self::Dash(d) => d.channels(),
@@ -2191,6 +2236,7 @@ impl rodio::Source for TrackDecoder {
     fn sample_rate(&self) -> rodio::SampleRate {
         match self {
             Self::Aac(d) => d.sample_rate(),
+            Self::Local(d) => d.sample_rate(),
             Self::Opus(d) => d.sample_rate(),
             Self::Hls(d) => d.sample_rate(),
             Self::Dash(d) => d.sample_rate(),
@@ -2199,6 +2245,7 @@ impl rodio::Source for TrackDecoder {
     fn total_duration(&self) -> Option<Duration> {
         match self {
             Self::Aac(d) => d.total_duration(),
+            Self::Local(d) => d.total_duration(),
             Self::Opus(d) => d.total_duration(),
             Self::Hls(d) => d.total_duration(),
             Self::Dash(d) => d.total_duration(),
@@ -2207,6 +2254,7 @@ impl rodio::Source for TrackDecoder {
     fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
         match self {
             Self::Aac(d) => d.try_seek(pos),
+            Self::Local(d) => d.try_seek(pos),
             Self::Opus(d) => d.try_seek(pos),
             Self::Hls(d) => d.try_seek(pos),
             Self::Dash(d) => d.try_seek(pos),

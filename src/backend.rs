@@ -2154,6 +2154,31 @@ impl Backend {
                     let (title, path) = saved?;
                     Resp::PlaylistExported { title, path }
                 }
+                Req::Play { video_id, generation, at, .. } if video_id.starts_with("local:") => {
+                    let path = PathBuf::from(&video_id["local:".len()..]);
+                    let audio = self.audio.clone();
+                    let tx = self.tx.clone();
+                    let wake = self.wake.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let opened = (|| -> anyhow::Result<(Arc<Shared>, crate::audio::TrackDecoder)> {
+                            let shared = Shared::local(path, 0);
+                            let mut decoder = stream::decoder(shared.clone(), !at.is_zero())?;
+                            if !at.is_zero() {
+                                rodio::Source::try_seek(&mut decoder, at).map_err(|e| anyhow::anyhow!("seek: {e}"))?;
+                            }
+                            Ok((shared, decoder))
+                        })();
+                        match opened {
+                            Ok((shared, decoder)) => audio.send(AudioCmd::Start { generation, decoder, shared, at }),
+                            Err(e) => {
+                                log::warn!("local audio {generation}: {e:#}");
+                                let _ = tx.send(Resp::PlayError { generation, msg: format!("{e:#}"), offer_backup_at: None, without_premium: false });
+                                wake();
+                            }
+                        }
+                    });
+                    return Ok(None);
+                }
                 Req::Play { video_id, generation, at, listed_at, report, song_of, song, ask } => match self.start_playback(&video_id, song_of.as_ref(), song.map(|t| *t), ask, Play { generation, at, listed_at, report }).await {
                     Ok(()) => return Ok(None),
                     Err(e) => {
@@ -2178,10 +2203,12 @@ impl Backend {
                 }
                 Req::MusicVideo(song) => Resp::MusicVideo { video: self.music_video(&song).await?, song: song.id },
                 Req::Canvas(track) => Resp::Canvas { clip: crate::canvas::find(&self.http(), &self.data_dir, &track).await, video_id: track.id },
+                Req::Prefetch { video_id, .. } if video_id.starts_with("local:") => return Ok(None),
                 Req::Prefetch { video_id, song_of, ask, restored } => {
                     self.prefetch(video_id, song_of, ask, restored).await?;
                     return Ok(None);
                 }
+                Req::StageNext { video_id, .. } if video_id.starts_with("local:") => return Ok(None),
                 Req::StageNext { video_id, after, generation, song_of, fallback_duration_ms, ask, speed } => {
                     self.stage_next(&video_id, after, generation, song_of.as_ref(), ask, fallback_duration_ms, speed).await?;
                     return Ok(None);

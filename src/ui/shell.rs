@@ -6,7 +6,7 @@ use egui::emath::GuiRounding as _;
 use egui::{Align2, Color32, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 
 use super::widgets::{self, icon_at, icon_button, named, paint_cover, text_at};
-use super::{Action, App, LibTab, NpTab, Page, Repeat, fmt_time, row_drag};
+use super::{Action, App, LibTab, Page, Repeat, fmt_time, row_drag};
 use crate::link::{self, Link};
 use crate::model::{Card, Target};
 use crate::shader::Params;
@@ -804,7 +804,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         if !app.logged_in {
             // The Library page asks itself (all but Downloads, which needs no account): two
             // prompts side by side would be one too many.
-            if matches!(&p, Page::Library(tab) if *tab != LibTab::Downloads) {
+            if matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads | LibTab::OwnFiles)) {
                 return;
             }
             // In a low window it scrolls, as the playlists do, rather than run under Settings: no
@@ -2838,9 +2838,9 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         app.toggle_queue();
     }
     // Not lit for a song without lyrics: now playing shows its artwork instead.
-    let lyrics_on = app.np_open && app.np_tab == NpTab::Lyrics && !app.no_lyrics();
+    let lyrics_on = app.home_lyrics_open && !app.no_lyrics();
     if fold < 3 && right_btn(ui, icon::MIC_VOCAL, crate::tr!("settings-lyrics"), lyrics_on).clicked() {
-        app.toggle_lyrics();
+        app.toggle_home_lyrics();
     }
     // Where the music plays: network speakers' kind, its name saying which, lit only while
     // the music goes (or is on its way) to them. Not found yet, or let go of while nothing

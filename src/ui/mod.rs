@@ -122,14 +122,16 @@ pub enum LibTab {
     Podcasts,
     History,
     Uploads,
-    /// Songs saved on this computer: played from their files, so offline and signed out too.
+    /// Music imported from files or folders on this computer, separate from YouTube Music.
+    OwnFiles,
+    /// Songs downloaded from YouTube Music for offline playback.
     Downloads,
 }
 
 impl LibTab {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 10] = [
         Self::Playlists, Self::Saved, Self::Songs, Self::Albums, Self::Artists,
-        Self::Podcasts, Self::History, Self::Uploads, Self::Downloads,
+        Self::Podcasts, Self::History, Self::Uploads, Self::OwnFiles, Self::Downloads,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -142,6 +144,7 @@ impl LibTab {
             Self::Podcasts => crate::tr!("nav-podcasts"),
             Self::History => crate::tr!("nav-history"),
             Self::Uploads => crate::tr!("nav-uploads"),
+            Self::OwnFiles => "Archivos propios",
             Self::Downloads => crate::tr!("settings-downloads"),
         }
     }
@@ -161,7 +164,7 @@ pub use mini::{init_pill, set_hwnd as set_mini_hwnd};
 
 /// Settings › General › Window › Open on: the pages the app can start on, as saved and
 /// as listed.
-pub(super) const START_PAGES: [(&str, Page); 11] = [
+pub(super) const START_PAGES: [(&str, Page); 12] = [
     ("home", Page::Home),
     ("explore", Page::Explore),
     ("library", Page::Library(LibTab::Playlists)),
@@ -172,6 +175,7 @@ pub(super) const START_PAGES: [(&str, Page); 11] = [
     ("podcasts", Page::Library(LibTab::Podcasts)),
     ("history", Page::Library(LibTab::History)),
     ("uploads", Page::Library(LibTab::Uploads)),
+    ("own-files", Page::Library(LibTab::OwnFiles)),
     ("downloads", Page::Library(LibTab::Downloads)),
 ];
 
@@ -198,7 +202,7 @@ fn start_choice(saved: &str) -> Page {
 fn start_page(choice: &Page, logged_in: bool, podcasts: bool) -> Page {
     match choice {
         Page::Library(LibTab::Podcasts) if !podcasts => Page::Home,
-        Page::Library(t) if !logged_in && *t != LibTab::Downloads => Page::Home,
+        Page::Library(t) if !logged_in && !matches!(*t, LibTab::Downloads | LibTab::OwnFiles) => Page::Home,
         p => p.clone(),
     }
 }
@@ -702,6 +706,10 @@ pub struct App {
     uploads: Option<Vec<Track>>,
     /// Library › Downloads, read from the download index when the tab opens.
     downloads: Option<Vec<Track>>,
+    /// Files imported into the independent local music library.
+    own_files: Vec<Track>,
+    /// Imported tracks being prepared on a worker thread.
+    local_imported: Arc<std::sync::Mutex<Option<Vec<Track>>>>,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
     downloads_seen: usize,
     offline_playlists: offline_playlists::Snapshots,
@@ -1059,11 +1067,19 @@ pub struct App {
     // now playing
     np_open: bool,
     np_tab: NpTab,
+    /// Now-playing arrangement: 0 original, 1 three columns, 3 cover with lyrics and queue stacked.
+    np_layout: u8,
     related: related::State,
     suggested: suggested::State,
     /// Settings › Content: the suggested songs under your own playlists.
     playlist_suggestions: bool,
     queue_open: bool,
+    /// Home's independent lyrics drawer; it never opens Now Playing.
+    home_lyrics_open: bool,
+    /// The Home lyrics drawer's width, in points.
+    lyrics_w: f32,
+    /// Lyrics line alignment: 0 left, 1 centered, 2 right.
+    lyrics_alignment: u8,
     /// The side Up next's width, as its left edge was last dragged to.
     queue_w: f32,
     /// Where the queue floats over the page in a narrow window, as last drawn.
@@ -1515,6 +1531,8 @@ impl App {
             history: None,
             uploads: None,
             downloads: None,
+            own_files: get("own_files").and_then(|j| serde_json::from_str::<Vec<Track>>(&j).ok()).unwrap_or_default().into_iter().filter(|track| track.id.strip_prefix("local:").is_some_and(|path| std::path::Path::new(path).is_file())).collect(),
+            local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
             offline_playlist_scope,
@@ -1776,8 +1794,12 @@ impl App {
             autoscroll: autoscroll::Autoscroll::default(),
             np_open: false,
             np_tab: if get("np_art").is_some_and(|v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
+            np_layout: match get("np_layout").as_deref() { Some("1") | Some("2") => 1, Some("3") => 3, _ => 0 },
             related: Default::default(),
             queue_open: get("queue_open").is_some_and(|v| v == "1"),
+            home_lyrics_open: false,
+            lyrics_w: get("home_lyrics_width").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(420.0).clamp(300.0, 760.0),
+            lyrics_alignment: get("lyrics_alignment").and_then(|v| v.parse::<u8>().ok()).filter(|v| *v <= 2).unwrap_or(1),
             suggested: Default::default(),
             playlist_suggestions: get("playlist_suggestions").is_none_or(|v| v == "1"),
             queue_w: shell::load_queue_w(get("queue_width")),
@@ -2134,6 +2156,7 @@ impl App {
                 None
             }
             // On this computer: no request, and the files are read again on each visit.
+            Page::Library(LibTab::OwnFiles) => None,
             Page::Library(LibTab::Downloads) => {
                 self.read_downloads();
                 self.all_downloaded.clear();
@@ -2153,7 +2176,7 @@ impl App {
             Page::Library(LibTab::Uploads) => self.uploads.is_some(),
             Page::Library(LibTab::Songs) => self.opened(LIKED_MUSIC).is_some(),
             Page::Library(LibTab::Saved) => self.opened(LIBRARY_SONGS).is_some(),
-            Page::Library(LibTab::Downloads) => true,
+            Page::Library(LibTab::Downloads | LibTab::OwnFiles) => true,
             Page::Library(_) => self.library.is_some(),
             _ => false,
         };
@@ -2644,6 +2667,14 @@ impl eframe::App for App {
         if !files.is_empty() {
             self.upload_files(files);
         }
+        let imported_local = self.local_imported.lock().unwrap().take();
+        if let Some(tracks) = imported_local {
+            for track in tracks {
+                if !self.own_files.iter().any(|saved| saved.id == track.id) {
+                    self.own_files.push(track);
+                }
+            }
+        }
         self.settings_file_picked(ctx, frame);
         self.poll_move_downloads(ctx, frame);
         self.themes_poll();
@@ -3107,7 +3138,7 @@ impl eframe::App for App {
             } else {
                 shell::sidebar_resize_settle(self, &ctx);
             }
-            let q = theme::anim_bool(&ctx, "queue-drawer", self.queue_open && !self.np_open, 0.25).min(1.0);
+            let q = theme::anim_bool(&ctx, "queue-drawer", self.queue_open && !self.np_open && !self.home_lyrics_open, 0.25).min(1.0);
             if q > 0.01 && screen.width() < 1000.0 {
                 // No room to give it without crushing the page: it floats over that instead,
                 // no wider than its default, since it has no edge to drag narrower here.
@@ -3147,6 +3178,54 @@ impl eframe::App for App {
                 if beside_bar {
                     queue_foot = Some(panel.response.rect.with_min_y(screen.bottom() - self.bar_height()));
                 }
+            }
+            // Home lyrics is an independent, resizable drawer. It deliberately stays outside
+            // Now Playing, and opening it hides the queue drawer to avoid overlapping panels.
+            let lyrics_drawer = theme::anim_bool(&ctx, "home-lyrics-drawer", self.home_lyrics_open && !self.np_open, 0.25).min(1.0);
+            if lyrics_drawer > 0.01 && self.current().is_some() && !self.no_lyrics() {
+                let w = self.lyrics_w.min((screen.width() - side_w - 40.0).max(300.0));
+                let r = egui::Rect::from_min_size(
+                    egui::pos2(screen.right() - w * lyrics_drawer, screen.top()),
+                    egui::vec2(w, screen.height() - self.bar_height()),
+                );
+                let area = egui::Area::new(egui::Id::NULL.with("home-lyrics-drawer"))
+                    .order(egui::Order::Middle)
+                    .constrain(false)
+                    .fixed_pos(r.min);
+                area.show(&ctx, |ui| {
+                    ui.set_min_size(r.size());
+                    ui.set_max_size(r.size());
+                    ui.painter().rect_filled(r, 0.0, theme::panel(0.94));
+                    titlebar::drag_area(ui, egui::Rect::from_min_size(r.min, egui::vec2(r.width(), titlebar::HEIGHT)), "home-lyrics-float");
+                    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(egui::vec2(14.0, 16.0))));
+                    inner.set_clip_rect(r);
+                    inner.horizontal(|ui| {
+                        ui.label(egui::RichText::new(crate::tr!("settings-lyrics")).strong());
+                        if ui.button("×").clicked() {
+                            self.home_lyrics_open = false;
+                        }
+                    });
+                    inner.add_space(8.0);
+                    let body = inner.available_rect_before_wrap();
+                    nowplaying::lyrics_panel(self, &mut inner, body, now, false);
+                });
+                let edge = egui::Rect::from_min_max(
+                    egui::pos2(r.left() - 3.0, r.top() + titlebar::HEIGHT),
+                    egui::pos2(r.left() + 4.0, r.bottom()),
+                );
+                egui::Area::new(egui::Id::NULL.with("home-lyrics-resize"))
+                    .order(egui::Order::Middle)
+                    .fixed_pos(edge.min)
+                    .show(&ctx, |ui| {
+                        let response = ui.allocate_rect(edge, egui::Sense::click_and_drag())
+                            .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                        if response.dragged() {
+                            self.lyrics_w = (self.lyrics_w - response.drag_delta().x).clamp(300.0, 760.0);
+                        }
+                        if response.double_clicked() {
+                            self.lyrics_w = 420.0;
+                        }
+                    });
             }
             // After Up next, so a full-height drawer reaches the window's bottom beside the
             // floating player bar instead of stopping above it (#1217).
@@ -3563,6 +3642,7 @@ impl App {
         storage.set_string("keep_downloaded_playlists", b(self.keep_downloaded_playlists));
         storage.set_string("kept_cleanup", b(crate::downloads::cleanup()));
         storage.set_string("kept_downloaded", serde_json::to_string(&self.kept_downloaded).unwrap_or_default());
+        storage.set_string("own_files", serde_json::to_string(&self.own_files).unwrap_or_default());
         storage.set_string("gapless", b(self.gapless));
         storage.set_string("crossfade", b(self.crossfade));
         storage.set_string("crossfade_secs", self.crossfade_secs.to_string());
@@ -3590,8 +3670,12 @@ impl App {
         // Background test runs mustn't change the listener's sources or per-song picks.
         if std::env::var_os("YTM_BACKGROUND").is_none() || std::env::var_os("YTM_SAVE_SESSION").is_some() {
             self.lyric_prefs.save(storage);
+            storage.set_string("own_files", serde_json::to_string(&self.own_files).unwrap_or_default());
         }
         storage.set_string("np_art", b(self.np_tab == NpTab::Art));
+        storage.set_string("np_layout", self.np_layout.to_string());
+        storage.set_string("home_lyrics_width", self.lyrics_w.to_string());
+        storage.set_string("lyrics_alignment", self.lyrics_alignment.to_string());
         // Background test runs leave the user's real "last song" alone unless asked, and
         // where long tracks were left.
         let test_run = std::env::var_os("YTM_BACKGROUND").is_some() && std::env::var_os("YTM_SAVE_SESSION").is_none();

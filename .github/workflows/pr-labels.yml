@@ -1,9 +1,10 @@
 name: Pull request labels
 
-# pull_request_target lets us label pull requests from forks. Both jobs use the
-# trusted base repository and read pull request data through GitHub.
+# Use pull_request rather than pull_request_target: this fork's own PRs can be
+# labeled with the scoped token, while fork-originated PRs are skipped below.
+# This also avoids the current GitHub Actions startup_failure affecting target events.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited]
 
 permissions:
@@ -21,7 +22,7 @@ jobs:
     # After area, whatever its outcome: the labeler writes back the whole list of labels it
     # read when it started, so a size label added while it ran would be dropped.
     needs: area
-    if: ${{ !cancelled() }}
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -38,6 +39,7 @@ jobs:
           script: await require('./.github/scripts/pr-triage.cjs')({ github, context })
 
   area:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     steps:
       # Its rules come from .github/labeler.yml on main.
