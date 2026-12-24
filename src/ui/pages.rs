@@ -1993,7 +1993,7 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
         {
             acts.push(Action::Subscribe(!a.subscribed));
         }
-        if pill(ui, "Información del artista", Some(icon::INFO), false).clicked() {
+        if pill(ui, "Información del artista", Some(icon::MUSIC), false).clicked() {
             super::music_insights::prepare_artist(ui.ctx(), &a.name);
             acts.push(Action::Go(Page::MusicInsights));
         }
