@@ -12,7 +12,6 @@ nav-podcasts = Pódcasts
 nav-history = Historial
 nav-uploads = Subidas
 nav-listen-together = Escuchar juntos
-nav-music-insights = Universo musical
 nav-expand-sidebar = Expandir barra lateral
 nav-resize-sidebar = Cambiar el tamaño de la barra lateral
 nav-sign-in = Iniciar sesión
