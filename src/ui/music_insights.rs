@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 const STATE_ID: &str = "music-insights-state";
 const MAX_CACHED_SEARCHES: usize = 16;
+const MAX_CACHED_SUMMARIES: usize = 32;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Kind {
@@ -250,6 +251,13 @@ fn launch_summary(ctx: egui::Context, hit: Hit, generation: u64) {
                 Ok(summary) => {
                     state.error = None;
                     state.summary_cache.insert(format!("{}:{}", hit.domain, hit.title), summary.clone());
+                    while state.summary_cache.len() > MAX_CACHED_SUMMARIES {
+                        if let Some(key) = state.summary_cache.keys().next().cloned() {
+                            state.summary_cache.remove(&key);
+                        } else {
+                            break;
+                        }
+                    }
                     state.summary = Some(summary);
                 }
                 Err(error) => state.error = Some(error),

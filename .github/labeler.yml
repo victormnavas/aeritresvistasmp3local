@@ -11,6 +11,7 @@
 # hub: src/ui/actions.rs
 # hub: src/ui/dialogs.rs
 # hub: src/ui/mod.rs
+# hub: src/ui/music_insights.rs
 # hub: src/ui/pages.rs
 # hub: src/ui/responses.rs
 # hub: src/ui/widgets.rs
