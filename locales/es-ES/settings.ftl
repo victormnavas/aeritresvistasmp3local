@@ -722,3 +722,9 @@ settings-sing-none = No descargado
 settings-sing-remove = Quitar
 settings-sing-removed = Descarga de Cantar quitada
 settings-sing-remove-failed = No se pudo quitar toda la descarga de Cantar: { $error }
+
+settings-now-playing-layout = Diseño de reproducción
+settings-now-playing-layout-desc = Elige la vista original o una distribución que muestre la portada, las letras sincronizadas y la cola a la vez. Las distribuciones alternativas aparecen en ventanas anchas.
+settings-now-playing-original = Original
+settings-now-playing-columns = Tres columnas
+settings-now-playing-stacked = Portada, letras y cola
