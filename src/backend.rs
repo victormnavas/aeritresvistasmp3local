@@ -56,7 +56,7 @@ fn write_local_mp3_lyrics(path: &std::path::Path, lyric: &lyrics::Lyrics) -> any
     let mut tagged = lofty::read_from_path(path)?;
     anyhow::ensure!(tagged.file_type() == FileType::Mpeg, "the selected file is not an MP3");
     if tagged.tag_mut(TagType::Id3v2).is_none() {
-        tagged.insert_tag(Tag::new(TagType::Id3v2));
+        let _ = tagged.insert_tag(Tag::new(TagType::Id3v2));
     }
     let tag = tagged.tag_mut(TagType::Id3v2).expect("ID3v2 tag was inserted");
     anyhow::ensure!(tag.insert_text(ItemKey::UnsyncLyrics, text.clone()), "Lofty could not store the MP3 lyrics tag");
