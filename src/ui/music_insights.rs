@@ -64,6 +64,9 @@ struct State {
     generation: u64,
     search_cache: HashMap<String, Vec<Hit>>,
     summary_cache: HashMap<String, Summary>,
+    /// The song shown by Now Playing; refreshed when playback changes.
+    active_track: Option<crate::model::Track>,
+    active_track_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -295,19 +298,138 @@ fn launch_summary(ctx: egui::Context, hit: Hit, generation: u64) {
     });
 }
 
+fn format_count(value: u64) -> String {
+    if value >= 1_000_000 {
+        format!("{:.1} M", value as f64 / 1_000_000.0)
+    } else if value >= 1_000 {
+        format!("{:.1} mil", value as f64 / 1_000.0)
+    } else {
+        value.to_string()
+    }
+}
+
+fn format_duration(seconds: u32) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
 fn external_search_url(base: &str, query: &str) -> String {
     let encoded = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
     format!("{base}{encoded}")
 }
 
-/// Artist pages are an explicit user request, so enrich them on entry without
-/// restarting the lookup on every egui frame.
-pub(super) fn artist_page(ui: &mut Ui, artist: &str) {
-    let current = ui.ctx().data(|data| data.get_temp::<State>(state_id()));
-    if !current.is_some_and(|state| state.kind == Kind::Artist && state.query == artist.trim()) {
-        prepare_artist(ui.ctx(), artist);
+/// Keep the Now Playing information tied to the song actually playing.
+pub(super) fn panel_for_track(ui: &mut Ui, track: &crate::model::Track) {
+    let ctx = ui.ctx();
+    let mut state = ctx.data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
+    if state.active_track_id.as_deref() != Some(track.id.as_str()) {
+        state.active_track_id = Some(track.id.clone());
+        state.active_track = Some(track.clone());
+        state.query = track.title.clone();
+        state.kind = Kind::Song;
+        state.pending = false;
+        state.loading = false;
+        state.error = None;
+        state.hits.clear();
+        state.selected = None;
+        state.summary = None;
+        state.generation = state.generation.wrapping_add(1);
+    } else {
+        state.active_track = Some(track.clone());
     }
+    ctx.data_mut(|data| data.insert_temp(state_id(), state));
     panel(ui);
+}
+
+/// The artist page already has structured YouTube Music data. Present it as a
+/// compact editorial profile instead of sending the listener to generic searches.
+pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
+    let current = ui.ctx().data(|data| data.get_temp::<State>(state_id()));
+    if !current.is_some_and(|state| state.kind == Kind::Artist && state.query == artist.name.trim()) {
+        prepare_artist(ui.ctx(), &artist.name);
+    }
+    ui.add_space(12.0);
+    ui.group(|ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new("ARTISTA · PERFIL MUSICAL").small().strong().color(crate::theme::text_dim()));
+        ui.add_space(4.0);
+        ui.label(RichText::new(&artist.name).size(25.0).strong());
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if let Some(listeners) = artist.monthly_audience {
+                ui.group(|ui| {
+                    ui.label(RichText::new(format_count(listeners)).size(19.0).strong());
+                    ui.label(RichText::new("oyentes mensuales").small().color(crate::theme::text_dim()));
+                    ui.label(RichText::new("YouTube Music").small().color(crate::theme::text_dim()));
+                });
+            }
+            if let Some(subscribers) = artist.subscribers {
+                ui.group(|ui| {
+                    ui.label(RichText::new(format_count(subscribers)).size(19.0).strong());
+                    ui.label(RichText::new("suscriptores").small().color(crate::theme::text_dim()));
+                    ui.label(RichText::new("YouTube").small().color(crate::theme::text_dim()));
+                });
+            }
+            ui.group(|ui| {
+                ui.label(RichText::new(artist.top.len().to_string()).size(19.0).strong());
+                ui.label(RichText::new("canciones destacadas").small().color(crate::theme::text_dim()));
+            });
+            let albums = artist.releases.iter().map(|s| s.cards.len()).sum::<usize>();
+            ui.group(|ui| {
+                ui.label(RichText::new(albums.to_string()).size(19.0).strong());
+                ui.label(RichText::new("lanzamientos visibles").small().color(crate::theme::text_dim()));
+            });
+        });
+        if let Some(description) = artist.description.as_deref().filter(|s| !s.trim().is_empty()) {
+            ui.add_space(10.0);
+            ui.label(RichText::new("SOBRE EL ARTISTA").small().strong().color(crate::theme::text_dim()));
+            ui.label(description);
+        }
+        if !artist.top.is_empty() {
+            ui.add_space(12.0);
+            ui.label(RichText::new("TEMAS IMPRESCINDIBLES").size(16.0).strong());
+            for (i, song) in artist.top.iter().take(6).enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{:02}", i + 1)).color(crate::theme::text_dim()).monospace());
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(&song.title).strong());
+                        let mut detail = song.artist_line();
+                        if let Some(plays) = song.plays {
+                            if !detail.is_empty() { detail.push_str("  ·  "); }
+                            detail.push_str(&format!("{} reproducciones", format_count(plays)));
+                        }
+                        if !detail.is_empty() {
+                            ui.label(RichText::new(detail).small().color(crate::theme::text_dim()));
+                        }
+                    });
+                });
+            }
+        }
+        for shelf in &artist.releases {
+            if !shelf.cards.is_empty() {
+                ui.add_space(10.0);
+                ui.label(RichText::new(shelf.title.to_uppercase()).small().strong().color(crate::theme::text_dim()));
+                ui.horizontal_wrapped(|ui| {
+                    for card in shelf.cards.iter().take(8) {
+                        ui.group(|ui| {
+                            ui.set_max_width(150.0);
+                            ui.label(RichText::new(&card.title).strong());
+                            ui.label(RichText::new(&card.subtitle).small().color(crate::theme::text_dim()));
+                        });
+                    }
+                });
+            }
+        }
+        if !artist.similar.is_empty() {
+            ui.add_space(10.0);
+            ui.label(RichText::new("ARTISTAS RELACIONADOS").size(16.0).strong());
+            ui.horizontal_wrapped(|ui| {
+                for card in artist.similar.iter().take(8) {
+                    ui.label(RichText::new(format!("♪ {}", card.title)).strong());
+                }
+            });
+        }
+        ui.label(RichText::new("Datos proporcionados por YouTube Music. Los campos no disponibles no se inventan.").small().color(crate::theme::text_dim()));
+    });
 }
 
 /// Drawn inside the contextual Now Playing panel; network work remains on demand.
@@ -319,7 +441,50 @@ pub(super) fn panel(ui: &mut Ui) {
     let mut open_summary: Option<Hit> = None;
 
     ui.add_space(12.0);
-    ui.label(RichText::new("Información musical").size(20.0).strong());
+    if let Some(track) = state.active_track.clone() {
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("AHORA SUENA").small().strong().color(crate::theme::text_dim()));
+                    ui.label(RichText::new(&track.title).size(22.0).strong());
+                    ui.label(RichText::new(track.artist_line()).color(crate::theme::text_dim()));
+                    if let Some(album) = &track.album {
+                        ui.label(RichText::new(format!("Álbum · {}", album.name)).small().color(crate::theme::text_dim()));
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                if let Some(duration) = track.duration {
+                    ui.label(RichText::new(format!("◷ {}", format_duration(duration))).strong());
+                }
+                if let Some(plays) = track.plays {
+                    ui.label(RichText::new(format!("▶ {} reproducciones", format_count(plays))).strong());
+                }
+                if track.explicit {
+                    ui.label(RichText::new("EXPLÍCITA").small().strong());
+                }
+                if let Some(number) = track.track_nr {
+                    ui.label(RichText::new(format!("PISTA {number}")).small().strong());
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                for artist in &track.artists {
+                    if ui.button(format!("Ver artista · {}", artist.name)).clicked() {
+                        prepare_artist(ui.ctx(), &artist.name);
+                    }
+                }
+                if let Some(album) = &track.album {
+                    if ui.button(format!("Ver álbum · {}", album.name)).clicked() {
+                        prepare_album(ui.ctx(), &album.name);
+                    }
+                }
+            });
+        });
+        ui.add_space(12.0);
+    }
+    ui.label(RichText::new("DETALLES Y CONTEXTO").size(18.0).strong());
     ui.add_space(10.0);
 
     ui.horizontal_wrapped(|ui| {
