@@ -2442,6 +2442,7 @@ pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _ce
             });
         });
     });
+    let alignment = app.lyrics_alignment;
     let rect = Rect::from_min_max(pos2(rect.left(), rect.top() + 22.0), rect.max);
     // Lent out for the frame rather than cloned (the drawing needs `app` mutably).
     let Some((id, set)) = app.lyrics.take() else {
