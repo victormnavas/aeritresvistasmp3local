@@ -107,8 +107,6 @@ pub enum Page {
     Transfer,
     /// Listen together.
     Jam,
-    /// Optional, on-demand music research.
-    MusicInsights,
 }
 
 #[derive(Clone, Copy, PartialEq, Hash, Debug)]
