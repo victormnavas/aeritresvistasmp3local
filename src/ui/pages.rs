@@ -2126,6 +2126,9 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
         }
         widgets::credit_line(ui, &credit);
     }
+    // The artist's banner and name are already shown above; enrich the page with
+    // a user-requested biography and research links without leaving this view.
+    super::music_insights::artist_page(ui, &a.name);
 }
 
 /// "More" (or "Less") under a description cut short, in the text's own size.
