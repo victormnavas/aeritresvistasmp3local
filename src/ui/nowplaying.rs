@@ -2430,16 +2430,19 @@ pub(super) fn video_frame(app: &mut App, ctx: &egui::Context, track: &crate::mod
 // ------------------------------------------------------------------ lyrics
 
 pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _centered: bool) {
-    // The alignment is a listener preference shared by Home and Now Playing.
-    let alignment = app.lyrics_alignment;
+    // Keep alignment controls out of the way: expose them only from a compact menu.
+    // The preference remains shared by Home and Now Playing.
     ui.horizontal(|ui| {
-        for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
-            if ui.selectable_label(alignment == value, label).clicked() {
-                app.lyrics_alignment = value;
-            }
-        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.menu_button("⋯", |ui| {
+                ui.set_min_width(112.0);
+                for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
+                    ui.selectable_value(&mut app.lyrics_alignment, value, label);
+                }
+            });
+        });
     });
-    let rect = Rect::from_min_max(pos2(rect.left(), rect.top() + 26.0), rect.max);
+    let rect = Rect::from_min_max(pos2(rect.left(), rect.top() + 22.0), rect.max);
     // Lent out for the frame rather than cloned (the drawing needs `app` mutably).
     let Some((id, set)) = app.lyrics.take() else {
         ui.add_space(rect.height() * 0.35);
