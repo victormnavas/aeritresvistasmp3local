@@ -1953,20 +1953,20 @@ pub fn song_actions_rest(ui: &mut Ui, t: &Track, album: Option<&str>, queued: Op
     if menu_action(ui, Some(icon::MUSIC), "Información de la canción") {
         let query = format!("{} {}", t.title, t.artist_line());
         super::music_insights::prepare_song(ui.ctx(), &query);
-        acts.push(Action::Go(Page::MusicInsights));
+        acts.push(Action::ShowMusicInfo);
     }
     if let Some(name) = album_name
         && menu_action(ui, Some(icon::DISC_3), "Información del álbum")
     {
         let query = format!("{} {}", name, t.artist_line());
         super::music_insights::prepare_album(ui.ctx(), &query);
-        acts.push(Action::Go(Page::MusicInsights));
+        acts.push(Action::ShowMusicInfo);
     }
     if !t.artists.is_empty()
         && menu_action(ui, Some(icon::USER), "Información del artista")
     {
         super::music_insights::prepare_artist(ui.ctx(), &t.artist_line());
-        acts.push(Action::Go(Page::MusicInsights));
+        acts.push(Action::ShowMusicInfo);
     }
     if crate::jam::is_video_id(&t.id) && menu_action(ui, Some(icon::MUSIC), crate::tr!("ui-song-info")) {
         acts.push(Action::SongInfo(t.clone()));
