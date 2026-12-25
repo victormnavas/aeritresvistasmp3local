@@ -351,22 +351,19 @@ pub(super) fn panel_for_track(ui: &mut Ui, track: &crate::model::Track) {
 /// The artist page already has structured YouTube Music data. Present it as a
 /// compact editorial profile instead of sending the listener to generic searches.
 pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
-    let current = ui.ctx().data(|data| data.get_temp::<State>(state_id()));
-    if !current.is_some_and(|state| state.kind == Kind::Artist && state.query == artist.name.trim()) {
-        let mut state = ui.ctx().data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
-        state.kind = Kind::Artist;
-        state.query = artist.name.clone();
-        state.pending = false;
-        state.loading = false;
-        state.error = None;
-        state.hits.clear();
-        state.selected = None;
-        state.summary = None;
-        state.active_track = None;
-        state.active_track_id = None;
-        state.panel_visible = false;
-        ui.ctx().data_mut(|data| data.insert_temp(state_id(), state));
-    }
+    let mut state = ui.ctx().data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
+    state.kind = Kind::Artist;
+    state.query = artist.name.clone();
+    state.pending = false;
+    state.loading = false;
+    state.error = None;
+    state.hits.clear();
+    state.selected = None;
+    state.summary = None;
+    state.active_track = None;
+    state.active_track_id = None;
+    state.panel_visible = false;
+    ui.ctx().data_mut(|data| data.insert_temp(state_id(), state));
     ui.add_space(12.0);
     ui.group(|ui| {
         ui.set_width(ui.available_width());
