@@ -300,7 +300,12 @@ fn external_search_url(base: &str, query: &str) -> String {
     format!("{base}{encoded}")
 }
 
-/// Drawn only while the optional Music Insights page is open.
+/// Drawn inside the contextual Now Playing panel; network work remains on demand.
+pub(super) fn panel(ui: &mut Ui) {
+    page(ui);
+}
+
+/// Legacy route retained for compatibility, with the same on-demand UI.
 pub(super) fn page(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let mut state = ctx.data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
@@ -309,10 +314,8 @@ pub(super) fn page(ui: &mut Ui) {
     let mut open_summary: Option<Hit> = None;
 
     ui.add_space(12.0);
-    ui.label(RichText::new("Universo musical").size(30.0).strong());
-    ui.add_space(4.0);
-    ui.label(RichText::new("Investiga artistas, álbumes y canciones cuando tú lo decidas.").color(crate::theme::text_dim()));
-    ui.add_space(18.0);
+    ui.label(RichText::new("Información musical").size(20.0).strong());
+    ui.add_space(10.0);
 
     ui.horizontal_wrapped(|ui| {
         ui.selectable_value(&mut state.kind, Kind::Artist, "Artista");
