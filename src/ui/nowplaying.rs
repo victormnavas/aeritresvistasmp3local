@@ -802,7 +802,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
             let mut rui = ui.new_child(egui::UiBuilder::new().max_rect(r));
             rui.set_clip_rect(r.intersect(ui.clip_rect()));
             if app.np_tab == NpTab::Info {
-                super::music_insights::panel(&mut rui);
+                super::music_insights::panel_for_track(&mut rui, track);
             } else {
                 lyrics_panel(app, &mut rui, r, now, false);
             }
@@ -841,7 +841,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                 NpTab::Lyrics => lyrics_panel(app, &mut panel_ui, panel_rect, now, true),
                 NpTab::Related => super::related::panel(app, &mut panel_ui, now),
                 NpTab::Comments => super::comments::panel(app, &mut panel_ui),
-                NpTab::Info => super::music_insights::panel(&mut panel_ui),
+                NpTab::Info => super::music_insights::panel_for_track(&mut panel_ui, track),
                 NpTab::UpNext | NpTab::Art => {}
             }
             let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
@@ -875,7 +875,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
             NpTab::Lyrics => lyrics_panel(app, &mut middle_ui, middle_rect, now, true),
             NpTab::Related => super::related::panel(app, &mut middle_ui, now),
             NpTab::Comments => super::comments::panel(app, &mut middle_ui),
-            NpTab::Info => super::music_insights::panel(&mut middle_ui),
+            NpTab::Info => super::music_insights::panel_for_track(&mut middle_ui, track),
             NpTab::UpNext | NpTab::Art => {}
         }
         let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
@@ -1034,7 +1034,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
             NpTab::Lyrics => lyrics_panel(app, &mut rui, r, now, centered),
             NpTab::Related => super::related::panel(app, &mut rui, now),
             NpTab::Comments => super::comments::panel(app, &mut rui),
-            NpTab::Info => super::music_insights::panel(&mut rui),
+            NpTab::Info => super::music_insights::panel_for_track(&mut rui, track),
             _ => super::shell::queue_list(app, &mut rui, "np"),
         }
     }
