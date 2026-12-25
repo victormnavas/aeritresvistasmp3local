@@ -8,6 +8,7 @@ use serde::Deserialize;
 const STATE_ID: &str = "music-insights-state";
 const MAX_CACHED_SEARCHES: usize = 16;
 const MAX_CACHED_SUMMARIES: usize = 32;
+const MAX_CACHED_ARTISTS: usize = 24;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Kind {
@@ -51,6 +52,19 @@ struct Summary {
 }
 
 #[derive(Clone, Default)]
+struct ArtistEnrichment {
+    country: Option<String>,
+    area: Option<String>,
+    artist_type: Option<String>,
+    formed: Option<String>,
+    ended: Option<String>,
+    genres: Vec<String>,
+    related_people: Vec<(String, String)>,
+    official_urls: Vec<(String, String)>,
+    source_url: String,
+}
+
+#[derive(Clone, Default)]
 struct State {
     query: String,
     kind: Kind,
@@ -68,6 +82,10 @@ struct State {
     active_track: Option<crate::model::Track>,
     active_track_id: Option<String>,
     panel_visible: bool,
+    artist_cache: HashMap<String, ArtistEnrichment>,
+    artist_enrichment: Option<ArtistEnrichment>,
+    artist_enrichment_for: Option<String>,
+    artist_loading_for: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -299,6 +317,8 @@ fn launch_summary(ctx: egui::Context, hit: Hit, generation: u64) {
     });
 }
 
+fn state_placeholder_artist_loading(_ui: &mut Ui, _ctx: &egui::Context) -> bool { true }
+
 fn format_count(value: u64) -> String {
     if value >= 1_000_000 {
         format!("{:.1} M", value as f64 / 1_000_000.0)
@@ -316,6 +336,101 @@ fn format_duration(seconds: u32) -> String {
 fn external_search_url(base: &str, query: &str) -> String {
     let encoded = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
     format!("{base}{encoded}")
+}
+
+fn artist_enrichment(name: &str) -> Result<ArtistEnrichment, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all().build().map_err(|e| e.to_string())?;
+    runtime.block_on(async {
+        let client = reqwest::Client::builder()
+            .user_agent("Aeri/0.5 (music metadata; contact: github.com/victormnavas/aeritresvistasmp3local)")
+            .timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+        let query = format!("artist:\"{}\"", name.replace('"', ""));
+        let response = client.get("https://musicbrainz.org/ws/2/artist/")
+            .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "5")])
+            .send().await.and_then(reqwest::Response::error_for_status)
+            .map_err(|e| format!("MusicBrainz no respondió: {e}"))?;
+        let data: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+        let wanted = name.trim().to_lowercase();
+        let candidate = data.get("artists").and_then(|v| v.as_array())
+            .and_then(|artists| artists.iter().find(|a| {
+                let found = a.get("name").and_then(|v| v.as_str()).unwrap_or_default().trim().to_lowercase();
+                found == wanted && a.get("score").and_then(|v| v.as_u64()).unwrap_or(0) >= 90
+            }));
+        let Some(candidate) = candidate else {
+            return Ok(ArtistEnrichment::default());
+        };
+        let id = candidate.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+        if id.is_empty() { return Ok(ArtistEnrichment::default()); }
+        let detail = client.get(format!("https://musicbrainz.org/ws/2/artist/{id}"))
+            .query(&[("inc", "artist-rels+url-rels+genres+tags"), ("fmt", "json")])
+            .send().await.and_then(reqwest::Response::error_for_status)
+            .map_err(|e| format!("No se pudo cargar el perfil MusicBrainz: {e}"))?;
+        let artist: serde_json::Value = detail.json().await.map_err(|e| e.to_string())?;
+        let text = |value: &serde_json::Value, key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+        let life = artist.get("life-span").cloned().unwrap_or_default();
+        let area = artist.get("begin-area").and_then(|v| v.get("name")).and_then(|v| v.as_str()).map(str::to_owned);
+        let mut genres = Vec::new();
+        for tag in artist.get("genres").and_then(|v| v.as_array()).or_else(|| artist.get("tags").and_then(|v| v.as_array())).into_iter().flatten() {
+            if let Some(tag_name) = tag.get("name").and_then(|v| v.as_str()) {
+                if !genres.iter().any(|g| g.eq_ignore_ascii_case(tag_name)) { genres.push(tag_name.to_owned()); }
+            }
+            if genres.len() >= 8 { break; }
+        }
+        let mut related_people = Vec::new();
+        for relation in artist.get("relations").and_then(|v| v.as_array()).into_iter().flatten() {
+            let relation_type = text(relation, "type").unwrap_or_default();
+            if let Some(person) = relation.get("artist").and_then(|v| v.get("name")).and_then(|v| v.as_str()) {
+                if relation_type.to_lowercase().contains("member") || relation_type.to_lowercase().contains("collaboration") {
+                    related_people.push((relation_type, person.to_owned()));
+                }
+            }
+        }
+        related_people.sort(); related_people.dedup(); related_people.truncate(12);
+        let mut official_urls = Vec::new();
+        for relation in artist.get("relations").and_then(|v| v.as_array()).into_iter().flatten() {
+            let relation_type = text(relation, "type").unwrap_or_default();
+            if let Some(url) = relation.get("url").and_then(|v| v.get("resource")).and_then(|v| v.as_str()) {
+                let kind = relation_type.to_lowercase();
+                if kind.contains("official homepage") || kind.contains("wikidata") || kind.contains("wikipedia") || kind.contains("social network") {
+                    official_urls.push((relation_type, url.to_owned()));
+                }
+            }
+        }
+        official_urls.sort(); official_urls.dedup(); official_urls.truncate(8);
+        Ok(ArtistEnrichment {
+            country: text(&artist, "country").or_else(|| artist.get("area").and_then(|v| v.get("name")).and_then(|v| v.as_str()).map(str::to_owned)),
+            area,
+            artist_type: text(&artist, "type"),
+            formed: text(&life, "begin"),
+            ended: text(&life, "end"),
+            genres, related_people, official_urls,
+            source_url: format!("https://musicbrainz.org/artist/{id}"),
+        })
+    })
+}
+
+fn launch_artist_enrichment(ctx: egui::Context, name: String) {
+    std::thread::spawn(move || {
+        let result = artist_enrichment(&name);
+        ctx.data_mut(|data| {
+            let mut state = data.get_temp::<State>(state_id()).unwrap_or_default();
+            if state.artist_loading_for.as_deref() != Some(name.as_str()) { return; }
+            state.artist_loading_for = None;
+            match result {
+                Ok(info) => {
+                    state.artist_cache.insert(name.clone(), info.clone());
+                    while state.artist_cache.len() > MAX_CACHED_ARTISTS {
+                        if let Some(key) = state.artist_cache.keys().next().cloned() { state.artist_cache.remove(&key); } else { break; }
+                    }
+                    if state.artist_enrichment_for.as_deref() == Some(name.as_str()) { state.artist_enrichment = Some(info); }
+                }
+                Err(error) => log::warn!("MusicBrainz artist enrichment failed: {error}"),
+            }
+            data.insert_temp(state_id(), state);
+        });
+        ctx.request_repaint();
+    });
 }
 
 /// Keep the Now Playing information tied to the song actually playing.
@@ -363,7 +478,20 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
     state.active_track = None;
     state.active_track_id = None;
     state.panel_visible = false;
+    let cache_key = artist.name.trim().to_lowercase();
+    let mut launch_artist = false;
+    if state.artist_enrichment_for.as_deref() != Some(cache_key.as_str()) {
+        state.artist_enrichment_for = Some(cache_key.clone());
+        state.artist_enrichment = state.artist_cache.get(&cache_key).cloned();
+        if state.artist_enrichment.is_none() && state.artist_loading_for.as_deref() != Some(cache_key.as_str()) {
+            state.artist_loading_for = Some(cache_key.clone());
+            launch_artist = true;
+        }
+    }
+    let enrichment = state.artist_enrichment.clone();
+    let ctx = ui.ctx().clone();
     ui.ctx().data_mut(|data| data.insert_temp(state_id(), state));
+    if launch_artist { launch_artist_enrichment(ctx, cache_key); }
     ui.add_space(12.0);
     ui.group(|ui| {
         ui.set_width(ui.available_width());
@@ -400,6 +528,37 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
             ui.add_space(10.0);
             ui.label(RichText::new("SOBRE EL ARTISTA").small().strong().color(crate::theme::text_dim()));
             ui.label(description);
+        }
+        if let Some(info) = &enrichment {
+            ui.add_space(12.0);
+            ui.label(RichText::new("DATOS BIOGRÁFICOS Y MUSICALES").size(16.0).strong());
+            ui.horizontal_wrapped(|ui| {
+                if let Some(country) = &info.country { ui.label(RichText::new(format!("País · {country}")).strong()); }
+                if let Some(area) = &info.area { ui.label(RichText::new(format!("Origen · {area}")).strong()); }
+                if let Some(kind) = &info.artist_type { ui.label(RichText::new(format!("Tipo · {kind}")).strong()); }
+                if let Some(formed) = &info.formed { ui.label(RichText::new(format!("Desde · {formed}")).strong()); }
+                if let Some(ended) = &info.ended { ui.label(RichText::new(format!("Hasta · {ended}")).strong()); }
+            });
+            if !info.genres.is_empty() {
+                ui.label(RichText::new(format!("Géneros · {}", info.genres.join(" · "))).color(crate::theme::text_dim()));
+            }
+            if !info.related_people.is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new("INTEGRANTES Y COLABORACIONES REGISTRADAS").small().strong().color(crate::theme::text_dim()));
+                for (relation, person) in &info.related_people {
+                    ui.label(format!("{person} · {relation}"));
+                }
+            }
+            if !info.official_urls.is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new("ENLACES REGISTRADOS").small().strong().color(crate::theme::text_dim()));
+                ui.horizontal_wrapped(|ui| {
+                    for (label, url) in &info.official_urls { ui.hyperlink_to(label, url); }
+                });
+            }
+            if !info.source_url.is_empty() { ui.hyperlink_to("Ficha de MusicBrainz", &info.source_url); }
+        } else if state_placeholder_artist_loading(ui, &ctx) {
+            ui.label(RichText::new("Consultando datos biográficos en MusicBrainz…").small().color(crate::theme::text_dim()));
         }
         if !artist.top.is_empty() {
             ui.add_space(12.0);
