@@ -300,6 +300,16 @@ fn external_search_url(base: &str, query: &str) -> String {
     format!("{base}{encoded}")
 }
 
+/// Artist pages are an explicit user request, so enrich them on entry without
+/// restarting the lookup on every egui frame.
+pub(super) fn artist_page(ui: &mut Ui, artist: &str) {
+    let current = ui.ctx().data(|data| data.get_temp::<State>(state_id()));
+    if !current.is_some_and(|state| state.kind == Kind::Artist && state.query == artist.trim()) {
+        prepare_artist(ui.ctx(), artist);
+    }
+    panel(ui);
+}
+
 /// Drawn inside the contextual Now Playing panel; network work remains on demand.
 pub(super) fn panel(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
