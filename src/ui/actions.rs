@@ -313,6 +313,10 @@ impl App {
                     self.play_current();
                 }
             }
+            Action::ShowMusicInfo => {
+                self.np_tab = NpTab::Info;
+                self.np_open = true;
+            }
             Action::Go(p) => self.go(p),
             Action::QueueJump(i) => {
                 // Its row may be gone: the queue changed since it was clicked.
