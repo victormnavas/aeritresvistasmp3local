@@ -317,8 +317,6 @@ fn launch_summary(ctx: egui::Context, hit: Hit, generation: u64) {
     });
 }
 
-fn state_placeholder_artist_loading(_ui: &mut Ui, _ctx: &egui::Context) -> bool { true }
-
 fn format_count(value: u64) -> String {
     if value >= 1_000_000 {
         format!("{:.1} M", value as f64 / 1_000_000.0)
@@ -412,18 +410,19 @@ fn artist_enrichment(name: &str) -> Result<ArtistEnrichment, String> {
 
 fn launch_artist_enrichment(ctx: egui::Context, name: String) {
     std::thread::spawn(move || {
+        let cache_key = name.trim().to_lowercase();
         let result = artist_enrichment(&name);
         ctx.data_mut(|data| {
             let mut state = data.get_temp::<State>(state_id()).unwrap_or_default();
-            if state.artist_loading_for.as_deref() != Some(name.as_str()) { return; }
+            if state.artist_loading_for.as_deref() != Some(cache_key.as_str()) { return; }
             state.artist_loading_for = None;
             match result {
                 Ok(info) => {
-                    state.artist_cache.insert(name.clone(), info.clone());
+                    state.artist_cache.insert(cache_key.clone(), info.clone());
                     while state.artist_cache.len() > MAX_CACHED_ARTISTS {
                         if let Some(key) = state.artist_cache.keys().next().cloned() { state.artist_cache.remove(&key); } else { break; }
                     }
-                    if state.artist_enrichment_for.as_deref() == Some(name.as_str()) { state.artist_enrichment = Some(info); }
+                    if state.artist_enrichment_for.as_deref() == Some(cache_key.as_str()) { state.artist_enrichment = Some(info); }
                 }
                 Err(error) => log::warn!("MusicBrainz artist enrichment failed: {error}"),
             }
@@ -489,9 +488,10 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
         }
     }
     let enrichment = state.artist_enrichment.clone();
+    let artist_loading = state.artist_loading_for.as_deref() == Some(cache_key.as_str());
     let ctx = ui.ctx().clone();
     ui.ctx().data_mut(|data| data.insert_temp(state_id(), state));
-    if launch_artist { launch_artist_enrichment(ctx, cache_key); }
+    if launch_artist { launch_artist_enrichment(ctx, artist.name.clone()); }
     ui.add_space(12.0);
     ui.group(|ui| {
         ui.set_width(ui.available_width());
@@ -557,8 +557,10 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
                 });
             }
             if !info.source_url.is_empty() { ui.hyperlink_to("Ficha de MusicBrainz", &info.source_url); }
-        } else if state_placeholder_artist_loading(ui, &ctx) {
+        } else if artist_loading {
             ui.label(RichText::new("Consultando datos biográficos en MusicBrainz…").small().color(crate::theme::text_dim()));
+        } else {
+            ui.label(RichText::new("No hay una ficha biográfica coincidente disponible en MusicBrainz.").small().color(crate::theme::text_dim()));
         }
         if !artist.top.is_empty() {
             ui.add_space(12.0);
