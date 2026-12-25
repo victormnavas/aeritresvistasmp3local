@@ -493,10 +493,10 @@ pub(super) fn panel(ui: &mut Ui) {
                         contextual_request = Some((Kind::Artist, artist.name.clone()));
                     }
                 }
-                if let Some(album) = &track.album {
-                    if ui.button(format!("Ver álbum · {}", album.name)).clicked() {
-                        contextual_request = Some((Kind::Album, album.name.clone()));
-                    }
+                if let Some(album) = &track.album
+                    && ui.button(format!("Ver álbum · {}", album.name)).clicked()
+                {
+                    contextual_request = Some((Kind::Album, album.name.clone()));
                 }
             });
         });
