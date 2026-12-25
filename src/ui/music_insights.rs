@@ -407,10 +407,16 @@ pub(super) fn panel(ui: &mut Ui) {
             Kind::Song => ("recording", "release"),
         };
         ui.horizontal_wrapped(|ui| {
-            ui.hyperlink_to("Google · información y noticias", external_search_url("https://www.google.com/search?q=", q));
-            ui.hyperlink_to("Instagram · cuenta oficial", external_search_url("https://www.google.com/search?q=", &format!("{} site:instagram.com official", q)));
+            if state.kind == Kind::Artist {
+                ui.hyperlink_to("Fotos del artista", external_search_url("https://www.google.com/search?tbm=isch&q=", q));
+                ui.hyperlink_to("Integrantes y formación", external_search_url("https://www.google.com/search?q=", &format!("{} integrantes miembros formación", q)));
+                ui.hyperlink_to("País y géneros musicales", external_search_url("https://www.google.com/search?q=", &format!("{} país origen géneros musicales", q)));
+                ui.hyperlink_to("Año de fundación", external_search_url("https://www.google.com/search?q=", &format!("{} año de formación fundación", q)));
+            }
+            ui.hyperlink_to("Información y noticias", external_search_url("https://www.google.com/search?q=", q));
+            ui.hyperlink_to("Instagram oficial", external_search_url("https://www.google.com/search?q=", &format!("{} site:instagram.com official", q)));
             ui.hyperlink_to("Web oficial", external_search_url("https://www.google.com/search?q=", &format!("{} sitio oficial", q)));
-            ui.hyperlink_to("Spotify · popularidad", external_search_url("https://www.google.com/search?q=", &format!("{} Spotify oyentes mensuales", q)));
+            ui.hyperlink_to("Oyentes mensuales (fuente)", external_search_url("https://www.google.com/search?q=", &format!("{} Spotify oyentes mensuales", q)));
             ui.hyperlink_to("MusicBrainz · datos y créditos", external_search_url(&format!("https://musicbrainz.org/search?type={mb_type}&query="), q));
             ui.hyperlink_to("Discogs · ediciones y créditos", external_search_url(&format!("https://www.discogs.com/search/?type={discogs_type}&q="), q));
             ui.hyperlink_to("Songkick · conciertos", external_search_url("https://www.songkick.com/search?query=", q));
