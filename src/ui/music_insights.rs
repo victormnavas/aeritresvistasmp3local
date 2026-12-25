@@ -368,7 +368,7 @@ fn artist_enrichment(name: &str) -> Result<ArtistEnrichment, String> {
         let text = |value: &serde_json::Value, key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_owned);
         let life = artist.get("life-span").cloned().unwrap_or_default();
         let area = artist.get("begin-area").and_then(|v| v.get("name")).and_then(|v| v.as_str()).map(str::to_owned);
-        let mut genres = Vec::new();
+        let mut genres: Vec<String> = Vec::new();
         for tag in artist.get("genres").and_then(|v| v.as_array()).or_else(|| artist.get("tags").and_then(|v| v.as_array())).into_iter().flatten() {
             if let Some(tag_name) = tag.get("name").and_then(|v| v.as_str()) {
                 if !genres.iter().any(|g| g.eq_ignore_ascii_case(tag_name)) { genres.push(tag_name.to_owned()); }
