@@ -529,7 +529,7 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
     ui.group(|ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new("MÁS SOBRE EL ARTISTA")
-            .font(crate::theme::bold(19.0)).color(theme::text()));
+            .font(crate::theme::bold(19.0)).color(crate::theme::text()));
         ui.add_space(10.0);
 
         if !facts.is_empty() {
@@ -539,7 +539,7 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
                         ui.label(RichText::new(*label).size(10.5).strong()
                             .color(crate::theme::text_dim()));
                         ui.label(RichText::new(value).size(14.0).strong()
-                            .color(crate::theme::text()));
+                            .color(crate::crate::theme::text()));
                     });
                     ui.add_space(18.0);
                 }
@@ -553,7 +553,7 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
             ui.horizontal_wrapped(|ui| {
                 for genre in info.genres.iter().take(7) {
                     ui.label(RichText::new(genre).size(12.5).strong()
-                        .color(crate::theme::text()));
+                        .color(crate::crate::theme::text()));
                 }
             });
         }
@@ -570,7 +570,7 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
                         "Colaboración"
                     };
                     ui.label(RichText::new(format!("{person} · {role}"))
-                        .size(12.5).color(crate::theme::text()));
+                        .size(12.5).color(crate::crate::theme::text()));
                 }
             });
         }
