@@ -159,6 +159,8 @@ pub enum NpTab {
     UpNext,
     Related,
     Comments,
+    /// Optional artist, album or song information, loaded only when requested.
+    Info,
     /// Neither panel: just the artwork.
     Art,
 }
@@ -284,6 +286,8 @@ pub enum Action {
     Mix(Track, String),
     /// Its length and credits, in a dialog.
     SongInfo(Track),
+    /// Open the on-demand music information panel without leaving Now Playing.
+    ShowMusicInfo,
     /// An album's or playlist's whole description (`.1`), titled with its name, in a dialog.
     Description(String, String),
     PreviewAlbumCover(Vec<crate::model::Thumb>),
