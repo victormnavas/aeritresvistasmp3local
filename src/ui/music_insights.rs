@@ -67,6 +67,7 @@ struct State {
     /// The song shown by Now Playing; refreshed when playback changes.
     active_track: Option<crate::model::Track>,
     active_track_id: Option<String>,
+    panel_visible: bool,
 }
 
 #[derive(Deserialize)]
@@ -318,10 +319,16 @@ fn external_search_url(base: &str, query: &str) -> String {
 }
 
 /// Keep the Now Playing information tied to the song actually playing.
+pub(super) fn mark_hidden(ctx: &egui::Context) {
+    let mut state = ctx.data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
+    state.panel_visible = false;
+    ctx.data_mut(|data| data.insert_temp(state_id(), state));
+}
+
 pub(super) fn panel_for_track(ui: &mut Ui, track: &crate::model::Track) {
     let ctx = ui.ctx();
     let mut state = ctx.data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
-    if state.active_track_id.as_deref() != Some(track.id.as_str()) {
+    if state.active_track_id.as_deref() != Some(track.id.as_str()) || (!state.panel_visible && !state.pending) {
         state.active_track_id = Some(track.id.clone());
         state.active_track = Some(track.clone());
         state.query = track.title.clone();
@@ -336,6 +343,7 @@ pub(super) fn panel_for_track(ui: &mut Ui, track: &crate::model::Track) {
     } else {
         state.active_track = Some(track.clone());
     }
+    state.panel_visible = true;
     ctx.data_mut(|data| data.insert_temp(state_id(), state));
     panel(ui);
 }
@@ -345,7 +353,19 @@ pub(super) fn panel_for_track(ui: &mut Ui, track: &crate::model::Track) {
 pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
     let current = ui.ctx().data(|data| data.get_temp::<State>(state_id()));
     if !current.is_some_and(|state| state.kind == Kind::Artist && state.query == artist.name.trim()) {
-        prepare_artist(ui.ctx(), &artist.name);
+        let mut state = ui.ctx().data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
+        state.kind = Kind::Artist;
+        state.query = artist.name.clone();
+        state.pending = false;
+        state.loading = false;
+        state.error = None;
+        state.hits.clear();
+        state.selected = None;
+        state.summary = None;
+        state.active_track = None;
+        state.active_track_id = None;
+        state.panel_visible = false;
+        ui.ctx().data_mut(|data| data.insert_temp(state_id(), state));
     }
     ui.add_space(12.0);
     ui.group(|ui| {
@@ -441,6 +461,7 @@ pub(super) fn panel(ui: &mut Ui) {
     let mut open_summary: Option<Hit> = None;
 
     ui.add_space(12.0);
+    let mut contextual_request: Option<(Kind, String)> = None;
     if let Some(track) = state.active_track.clone() {
         ui.group(|ui| {
             ui.set_width(ui.available_width());
@@ -472,12 +493,12 @@ pub(super) fn panel(ui: &mut Ui) {
             ui.horizontal_wrapped(|ui| {
                 for artist in &track.artists {
                     if ui.button(format!("Ver artista · {}", artist.name)).clicked() {
-                        prepare_artist(ui.ctx(), &artist.name);
+                        contextual_request = Some((Kind::Artist, artist.name.clone()));
                     }
                 }
                 if let Some(album) = &track.album {
                     if ui.button(format!("Ver álbum · {}", album.name)).clicked() {
-                        prepare_album(ui.ctx(), &album.name);
+                        contextual_request = Some((Kind::Album, album.name.clone()));
                     }
                 }
             });
@@ -601,6 +622,10 @@ pub(super) fn panel(ui: &mut Ui) {
     }
 
     ctx.data_mut(|data| data.insert_temp(state_id(), state.clone()));
+    if let Some((kind, query)) = contextual_request {
+        prepare_query(&ctx, kind, &query);
+        return;
+    }
     if start_search && state.loading {
         launch_search(ctx.clone(), state.query.trim().to_owned(), state.kind, state.generation);
     }
