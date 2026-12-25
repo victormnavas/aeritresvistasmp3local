@@ -302,11 +302,6 @@ fn external_search_url(base: &str, query: &str) -> String {
 
 /// Drawn inside the contextual Now Playing panel; network work remains on demand.
 pub(super) fn panel(ui: &mut Ui) {
-    page(ui);
-}
-
-/// Legacy route retained for compatibility, with the same on-demand UI.
-pub(super) fn page(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let mut state = ctx.data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
     let mut start_search = state.pending;
