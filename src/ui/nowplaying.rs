@@ -793,15 +793,19 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
     let layout = cs.layout_in(app.fullscreen);
     let cover_side = cs.fullscreen.filter(|_| app.fullscreen).and_then(|f| f.side).unwrap_or(cs.side);
     if let Some(video) = video {
-        // Lyrics beside the video, with the video keeping the rest of the view.
-        if video_lyrics && app.np_tab == NpTab::Lyrics {
+        // Lyrics or requested music information beside the video, with the video keeping the rest.
+        if (video_lyrics && app.np_tab == NpTab::Lyrics) || app.np_tab == NpTab::Info {
             let share = look.now_playing.video_panel_frac.map_or(0.63, |[win, full]| if app.fullscreen { full } else { win });
             let split = content.left() + content.width() * share;
             video_stage(app, ui, Rect::from_min_max(content.min, pos2(split - 24.0, content.bottom())), video);
             let r = Rect::from_min_max(pos2(split, content.top()), content.max);
             let mut rui = ui.new_child(egui::UiBuilder::new().max_rect(r));
             rui.set_clip_rect(r.intersect(ui.clip_rect()));
-            lyrics_panel(app, &mut rui, r, now, false);
+            if app.np_tab == NpTab::Info {
+                super::music_insights::panel(&mut rui);
+            } else {
+                lyrics_panel(app, &mut rui, r, now, false);
+            }
         } else {
             video_stage(app, ui, content, video);
         }
