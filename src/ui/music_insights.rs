@@ -370,18 +370,21 @@ fn artist_enrichment(name: &str) -> Result<ArtistEnrichment, String> {
         let area = artist.get("begin-area").and_then(|v| v.get("name")).and_then(|v| v.as_str()).map(str::to_owned);
         let mut genres: Vec<String> = Vec::new();
         for tag in artist.get("genres").and_then(|v| v.as_array()).or_else(|| artist.get("tags").and_then(|v| v.as_array())).into_iter().flatten() {
-            if let Some(tag_name) = tag.get("name").and_then(|v| v.as_str()) {
-                if !genres.iter().any(|g| g.eq_ignore_ascii_case(tag_name)) { genres.push(tag_name.to_owned()); }
+            if let Some(tag_name) = tag.get("name").and_then(|v| v.as_str())
+                && !genres.iter().any(|g| g.eq_ignore_ascii_case(tag_name))
+            {
+                genres.push(tag_name.to_owned());
             }
             if genres.len() >= 8 { break; }
         }
         let mut related_people = Vec::new();
         for relation in artist.get("relations").and_then(|v| v.as_array()).into_iter().flatten() {
             let relation_type = text(relation, "type").unwrap_or_default();
-            if let Some(person) = relation.get("artist").and_then(|v| v.get("name")).and_then(|v| v.as_str()) {
-                if relation_type.to_lowercase().contains("member") || relation_type.to_lowercase().contains("collaboration") {
-                    related_people.push((relation_type, person.to_owned()));
-                }
+            if let Some(person) = relation.get("artist").and_then(|v| v.get("name")).and_then(|v| v.as_str())
+                && (relation_type.to_lowercase().contains("member")
+                    || relation_type.to_lowercase().contains("collaboration"))
+            {
+                related_people.push((relation_type, person.to_owned()));
             }
         }
         related_people.sort(); related_people.dedup(); related_people.truncate(12);
