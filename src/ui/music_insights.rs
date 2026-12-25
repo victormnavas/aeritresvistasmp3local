@@ -331,11 +331,6 @@ fn format_duration(seconds: u32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-fn external_search_url(base: &str, query: &str) -> String {
-    let encoded = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
-    format!("{base}{encoded}")
-}
-
 fn artist_enrichment(name: &str) -> Result<ArtistEnrichment, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all().build().map_err(|e| e.to_string())?;
@@ -620,6 +615,22 @@ pub(super) fn panel(ui: &mut Ui) {
     let mut start_search = state.pending;
     state.pending = false;
     let mut open_summary: Option<Hit> = None;
+    let mut launch_artist: Option<String> = None;
+
+    // Artist facts are loaded inside Now Playing, only after the listener selects Artist.
+    if state.kind == Kind::Artist && !state.query.trim().is_empty() {
+        let cache_key = state.query.trim().to_lowercase();
+        if state.artist_enrichment_for.as_deref() != Some(cache_key.as_str()) {
+            state.artist_enrichment_for = Some(cache_key.clone());
+            state.artist_enrichment = state.artist_cache.get(&cache_key).cloned();
+        }
+        if state.artist_enrichment.is_none()
+            && state.artist_loading_for.as_deref() != Some(cache_key.as_str())
+        {
+            state.artist_loading_for = Some(cache_key);
+            launch_artist = Some(state.query.trim().to_owned());
+        }
+    }
 
     ui.add_space(12.0);
     let mut contextual_request: Option<(Kind, String)> = None;
@@ -668,6 +679,68 @@ pub(super) fn panel(ui: &mut Ui) {
     }
     ui.label(RichText::new("DETALLES Y CONTEXTO").size(18.0).strong());
     ui.add_space(10.0);
+
+    if state.kind == Kind::Artist {
+        if let Some(info) = state.artist_enrichment.as_ref() {
+            ui.group(|ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new("PERFIL DEL ARTISTA").small().strong().color(crate::theme::text_dim()));
+                ui.add_space(5.0);
+                ui.horizontal_wrapped(|ui| {
+                    if let Some(country) = &info.country {
+                        ui.label(RichText::new(format!("País · {country}")).strong());
+                    }
+                    if let Some(area) = &info.area {
+                        ui.label(RichText::new(format!("Origen · {area}")).strong());
+                    }
+                    if let Some(kind) = &info.artist_type {
+                        ui.label(RichText::new(format!("Tipo · {kind}")).strong());
+                    }
+                    if let Some(formed) = &info.formed {
+                        ui.label(RichText::new(format!("Activo desde · {formed}")).strong());
+                    }
+                    if let Some(ended) = &info.ended {
+                        ui.label(RichText::new(format!("Actividad hasta · {ended}")).strong());
+                    }
+                });
+                if !info.genres.is_empty() {
+                    ui.add_space(5.0);
+                    ui.label(RichText::new("GÉNEROS").small().strong().color(crate::theme::text_dim()));
+                    ui.horizontal_wrapped(|ui| {
+                        for genre in &info.genres {
+                            ui.label(egui::RichText::new(genre).strong());
+                        }
+                    });
+                }
+                if !info.related_people.is_empty() {
+                    ui.add_space(5.0);
+                    ui.label(RichText::new("INTEGRANTES Y COLABORADORES REGISTRADOS").small().strong().color(crate::theme::text_dim()));
+                    for (relation, person) in &info.related_people {
+                        ui.label(format!("{person} · {relation}"));
+                    }
+                }
+                if !info.official_urls.is_empty() {
+                    ui.add_space(5.0);
+                    ui.label(RichText::new("PRESENCIA OFICIAL").small().strong().color(crate::theme::text_dim()));
+                    ui.horizontal_wrapped(|ui| {
+                        for (label, url) in &info.official_urls {
+                            ui.hyperlink_to(label, url);
+                        }
+                    });
+                }
+                if !info.source_url.is_empty() {
+                    ui.hyperlink_to("Fuente de los datos · MusicBrainz", &info.source_url);
+                }
+            });
+        } else if state.artist_loading_for.as_deref() == Some(state.query.trim().to_lowercase().as_str()) {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Consultando perfil, origen y géneros…").small().color(crate::theme::text_dim()));
+            });
+        } else {
+            ui.label(RichText::new("No se encontró una ficha coincidente con datos biográficos verificables.").small().color(crate::theme::text_dim()));
+        }
+    }
 
     ui.horizontal_wrapped(|ui| {
         ui.selectable_value(&mut state.kind, Kind::Artist, "Artista");
@@ -752,40 +825,16 @@ pub(super) fn panel(ui: &mut Ui) {
         ui.hyperlink_to("Leer artículo completo en Wikipedia", &summary.url);
     }
 
-    if !state.query.trim().is_empty() {
-        ui.add_space(18.0);
-        ui.separator();
-        ui.label(RichText::new("Otras fuentes").strong());
-        ui.label(RichText::new("Estas búsquedas se abren en tu navegador; sus resultados no se cargan hasta que las solicites.").small().color(crate::theme::text_dim()));
-        let q = state.query.trim();
-        let (mb_type, discogs_type) = match state.kind {
-            Kind::Artist => ("artist", "artist"),
-            Kind::Album => ("release", "release"),
-            Kind::Song => ("recording", "release"),
-        };
-        ui.horizontal_wrapped(|ui| {
-            if state.kind == Kind::Artist {
-                ui.hyperlink_to("Fotos del artista", external_search_url("https://www.google.com/search?tbm=isch&q=", q));
-                ui.hyperlink_to("Integrantes y formación", external_search_url("https://www.google.com/search?q=", &format!("{} integrantes miembros formación", q)));
-                ui.hyperlink_to("País y géneros musicales", external_search_url("https://www.google.com/search?q=", &format!("{} país origen géneros musicales", q)));
-                ui.hyperlink_to("Año de fundación", external_search_url("https://www.google.com/search?q=", &format!("{} año de formación fundación", q)));
-            }
-            ui.hyperlink_to("Información y noticias", external_search_url("https://www.google.com/search?q=", q));
-            ui.hyperlink_to("Instagram oficial", external_search_url("https://www.google.com/search?q=", &format!("{} site:instagram.com official", q)));
-            ui.hyperlink_to("Web oficial", external_search_url("https://www.google.com/search?q=", &format!("{} sitio oficial", q)));
-            ui.hyperlink_to("Oyentes mensuales (fuente)", external_search_url("https://www.google.com/search?q=", &format!("{} Spotify oyentes mensuales", q)));
-            ui.hyperlink_to("MusicBrainz · datos y créditos", external_search_url(&format!("https://musicbrainz.org/search?type={mb_type}&query="), q));
-            ui.hyperlink_to("Discogs · ediciones y créditos", external_search_url(&format!("https://www.discogs.com/search/?type={discogs_type}&q="), q));
-            ui.hyperlink_to("Songkick · conciertos", external_search_url("https://www.songkick.com/search?query=", q));
-            ui.hyperlink_to("Bandsintown · próximos shows", external_search_url("https://www.bandsintown.com/search?query=", q));
-            ui.hyperlink_to("JamBase · conciertos", external_search_url("https://www.jambase.com/search?q=", q));
-        });
-    }
+    // External research link farms were intentionally removed: this panel presents
+    // information in-app and keeps source attribution beside the facts it supports.
 
     ctx.data_mut(|data| data.insert_temp(state_id(), state.clone()));
     if let Some((kind, query)) = contextual_request {
         prepare_query(&ctx, kind, &query);
         return;
+    }
+    if let Some(name) = launch_artist {
+        launch_artist_enrichment(ctx.clone(), name);
     }
     if start_search && state.loading {
         launch_search(ctx.clone(), state.query.trim().to_owned(), state.kind, state.generation);
