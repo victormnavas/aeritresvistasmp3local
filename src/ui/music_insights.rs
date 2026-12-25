@@ -462,149 +462,130 @@ pub(super) fn panel_for_track(ui: &mut Ui, track: &crate::model::Track) {
 
 /// The artist page already has structured YouTube Music data. Present it as a
 /// compact editorial profile instead of sending the listener to generic searches.
+/// Adds only verified facts that the native artist page does not already show.
+/// The native page owns the hero image, name, audience, biography, top songs and releases.
 pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
     let mut state = ui.ctx().data(|data| data.get_temp::<State>(state_id())).unwrap_or_default();
-    state.kind = Kind::Artist;
-    state.query = artist.name.clone();
-    state.pending = false;
-    state.loading = false;
-    state.error = None;
-    state.hits.clear();
-    state.selected = None;
-    state.summary = None;
-    state.active_track = None;
-    state.active_track_id = None;
-    state.panel_visible = false;
     let cache_key = artist.name.trim().to_lowercase();
     let mut launch_artist = false;
     if state.artist_enrichment_for.as_deref() != Some(cache_key.as_str()) {
         state.artist_enrichment_for = Some(cache_key.clone());
         state.artist_enrichment = state.artist_cache.get(&cache_key).cloned();
-        if state.artist_enrichment.is_none() && state.artist_loading_for.as_deref() != Some(cache_key.as_str()) {
-            state.artist_loading_for = Some(cache_key.clone());
-            launch_artist = true;
-        }
+    }
+    if state.artist_enrichment.is_none()
+        && state.artist_loading_for.as_deref() != Some(cache_key.as_str())
+    {
+        state.artist_loading_for = Some(cache_key.clone());
+        launch_artist = true;
     }
     let enrichment = state.artist_enrichment.clone();
-    let artist_loading = state.artist_loading_for.as_deref() == Some(cache_key.as_str());
+    let loading = state.artist_loading_for.as_deref() == Some(cache_key.as_str());
     let ctx = ui.ctx().clone();
     ui.ctx().data_mut(|data| data.insert_temp(state_id(), state));
-    if launch_artist { launch_artist_enrichment(ctx, artist.name.clone()); }
-    ui.add_space(12.0);
+    if launch_artist {
+        launch_artist_enrichment(ctx, artist.name.clone());
+    }
+
+    let Some(info) = enrichment else {
+        if loading {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Comprobando datos biográficos adicionales…")
+                    .small().color(crate::theme::text_dim()));
+            });
+        }
+        return;
+    };
+
+    let mut facts: Vec<(&str, String)> = Vec::new();
+    if let Some(country) = info.country.as_deref().filter(|v| !v.trim().is_empty()) {
+        facts.push(("PAÍS", country.trim().to_owned()));
+    }
+    if let Some(area) = info.area.as_deref().filter(|v| !v.trim().is_empty())
+        && !facts.iter().any(|(_, value)| value.eq_ignore_ascii_case(area.trim()))
+    {
+        facts.push(("ORIGEN", area.trim().to_owned()));
+    }
+    if let Some(kind) = info.artist_type.as_deref().filter(|v| !v.trim().is_empty()) {
+        facts.push(("FORMACIÓN", kind.trim().to_owned()));
+    }
+    let period = match (info.formed.as_deref(), info.ended.as_deref()) {
+        (Some(start), Some(end)) => Some(format!("{start} – {end}")),
+        (Some(start), None) => Some(format!("Desde {start}")),
+        (None, Some(end)) => Some(format!("Hasta {end}")),
+        (None, None) => None,
+    };
+    if let Some(period) = period {
+        facts.push(("TRAYECTORIA", period));
+    }
+
+    let has_members = !info.related_people.is_empty();
+    if facts.is_empty() && info.genres.is_empty() && !has_members && info.official_urls.is_empty() {
+        return;
+    }
+
+    ui.add_space(22.0);
     ui.group(|ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new("ARTISTA · PERFIL MUSICAL").small().strong().color(crate::theme::text_dim()));
-        ui.add_space(4.0);
-        ui.label(RichText::new(&artist.name).size(25.0).strong());
-        ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if let Some(listeners) = artist.monthly_audience {
-                ui.group(|ui| {
-                    ui.label(RichText::new(format_count(listeners)).size(19.0).strong());
-                    ui.label(RichText::new("oyentes mensuales").small().color(crate::theme::text_dim()));
-                    ui.label(RichText::new("YouTube Music").small().color(crate::theme::text_dim()));
-                });
-            }
-            if let Some(subscribers) = artist.subscribers {
-                ui.group(|ui| {
-                    ui.label(RichText::new(format_count(subscribers)).size(19.0).strong());
-                    ui.label(RichText::new("suscriptores").small().color(crate::theme::text_dim()));
-                    ui.label(RichText::new("YouTube").small().color(crate::theme::text_dim()));
-                });
-            }
-            ui.group(|ui| {
-                ui.label(RichText::new(artist.top.len().to_string()).size(19.0).strong());
-                ui.label(RichText::new("canciones destacadas").small().color(crate::theme::text_dim()));
-            });
-            let albums = artist.releases.iter().map(|s| s.cards.len()).sum::<usize>();
-            ui.group(|ui| {
-                ui.label(RichText::new(albums.to_string()).size(19.0).strong());
-                ui.label(RichText::new("lanzamientos visibles").small().color(crate::theme::text_dim()));
-            });
-        });
-        if let Some(description) = artist.description.as_deref().filter(|s| !s.trim().is_empty()) {
-            ui.add_space(10.0);
-            ui.label(RichText::new("SOBRE EL ARTISTA").small().strong().color(crate::theme::text_dim()));
-            ui.label(description);
-        }
-        if let Some(info) = &enrichment {
-            ui.add_space(12.0);
-            ui.label(RichText::new("DATOS BIOGRÁFICOS Y MUSICALES").size(16.0).strong());
+        ui.label(RichText::new("MÁS SOBRE EL ARTISTA")
+            .font(theme::bold(19.0)).color(theme::text()));
+        ui.add_space(10.0);
+
+        if !facts.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                if let Some(country) = &info.country { ui.label(RichText::new(format!("País · {country}")).strong()); }
-                if let Some(area) = &info.area { ui.label(RichText::new(format!("Origen · {area}")).strong()); }
-                if let Some(kind) = &info.artist_type { ui.label(RichText::new(format!("Tipo · {kind}")).strong()); }
-                if let Some(formed) = &info.formed { ui.label(RichText::new(format!("Desde · {formed}")).strong()); }
-                if let Some(ended) = &info.ended { ui.label(RichText::new(format!("Hasta · {ended}")).strong()); }
-            });
-            if !info.genres.is_empty() {
-                ui.label(RichText::new(format!("Géneros · {}", info.genres.join(" · "))).color(crate::theme::text_dim()));
-            }
-            if !info.related_people.is_empty() {
-                ui.add_space(6.0);
-                ui.label(RichText::new("INTEGRANTES Y COLABORACIONES REGISTRADAS").small().strong().color(crate::theme::text_dim()));
-                for (relation, person) in &info.related_people {
-                    ui.label(format!("{person} · {relation}"));
-                }
-            }
-            if !info.official_urls.is_empty() {
-                ui.add_space(6.0);
-                ui.label(RichText::new("ENLACES REGISTRADOS").small().strong().color(crate::theme::text_dim()));
-                ui.horizontal_wrapped(|ui| {
-                    for (label, url) in &info.official_urls { ui.hyperlink_to(label, url); }
-                });
-            }
-            if !info.source_url.is_empty() { ui.hyperlink_to("Ficha de MusicBrainz", &info.source_url); }
-        } else if artist_loading {
-            ui.label(RichText::new("Consultando datos biográficos en MusicBrainz…").small().color(crate::theme::text_dim()));
-        } else {
-            ui.label(RichText::new("No hay una ficha biográfica coincidente disponible en MusicBrainz.").small().color(crate::theme::text_dim()));
-        }
-        if !artist.top.is_empty() {
-            ui.add_space(12.0);
-            ui.label(RichText::new("TEMAS IMPRESCINDIBLES").size(16.0).strong());
-            for (i, song) in artist.top.iter().take(6).enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{:02}", i + 1)).color(crate::theme::text_dim()).monospace());
+                for (label, value) in &facts {
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(&song.title).strong());
-                        let mut detail = song.artist_line();
-                        if let Some(plays) = song.plays {
-                            if !detail.is_empty() { detail.push_str("  ·  "); }
-                            detail.push_str(&format!("{} reproducciones", format_count(plays)));
-                        }
-                        if !detail.is_empty() {
-                            ui.label(RichText::new(detail).small().color(crate::theme::text_dim()));
-                        }
+                        ui.label(RichText::new(*label).size(10.5).strong()
+                            .color(crate::theme::text_dim()));
+                        ui.label(RichText::new(value).size(14.0).strong()
+                            .color(crate::theme::text()));
                     });
-                });
-            }
-        }
-        for shelf in &artist.releases {
-            if !shelf.cards.is_empty() {
-                ui.add_space(10.0);
-                ui.label(RichText::new(shelf.title.to_uppercase()).small().strong().color(crate::theme::text_dim()));
-                ui.horizontal_wrapped(|ui| {
-                    for card in shelf.cards.iter().take(8) {
-                        ui.group(|ui| {
-                            ui.set_max_width(150.0);
-                            ui.label(RichText::new(&card.title).strong());
-                            ui.label(RichText::new(&card.subtitle).small().color(crate::theme::text_dim()));
-                        });
-                    }
-                });
-            }
-        }
-        if !artist.similar.is_empty() {
-            ui.add_space(10.0);
-            ui.label(RichText::new("ARTISTAS RELACIONADOS").size(16.0).strong());
-            ui.horizontal_wrapped(|ui| {
-                for card in artist.similar.iter().take(8) {
-                    ui.label(RichText::new(format!("♪ {}", card.title)).strong());
+                    ui.add_space(18.0);
                 }
             });
         }
-        ui.label(RichText::new("Datos proporcionados por YouTube Music. Los campos no disponibles no se inventan.").small().color(crate::theme::text_dim()));
+
+        if !info.genres.is_empty() {
+            ui.add_space(8.0);
+            ui.label(RichText::new("ESTILOS MUSICALES").size(10.5).strong()
+                .color(crate::theme::text_dim()));
+            ui.horizontal_wrapped(|ui| {
+                for genre in info.genres.iter().take(7) {
+                    ui.label(RichText::new(genre).size(12.5).strong()
+                        .color(crate::theme::text()));
+                }
+            });
+        }
+
+        if has_members {
+            ui.add_space(8.0);
+            ui.label(RichText::new("INTEGRANTES Y COLABORACIONES")
+                .size(10.5).strong().color(crate::theme::text_dim()));
+            ui.horizontal_wrapped(|ui| {
+                for (relation, person) in info.related_people.iter().take(8) {
+                    let role = if relation.to_lowercase().contains("member") {
+                        "Integrante"
+                    } else {
+                        "Colaboración"
+                    };
+                    ui.label(RichText::new(format!("{person} · {role}"))
+                        .size(12.5).color(crate::theme::text()));
+                }
+            });
+        }
+
+        if !info.official_urls.is_empty() || !info.source_url.is_empty() {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                for (label, url) in info.official_urls.iter().take(3) {
+                    ui.hyperlink_to(label, url);
+                }
+                if !info.source_url.is_empty() {
+                    ui.hyperlink_to("Fuente de los datos", &info.source_url);
+                }
+            });
+        }
     });
 }
 
