@@ -529,7 +529,7 @@ pub(super) fn artist_page(ui: &mut Ui, artist: &crate::backend::ArtistPage) {
     ui.group(|ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new("MÁS SOBRE EL ARTISTA")
-            .font(theme::bold(19.0)).color(theme::text()));
+            .font(crate::theme::bold(19.0)).color(theme::text()));
         ui.add_space(10.0);
 
         if !facts.is_empty() {
