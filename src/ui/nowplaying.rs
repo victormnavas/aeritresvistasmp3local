@@ -337,6 +337,9 @@ fn paint_fullbleed(ui: &Ui, area: Rect, song: &crate::model::Track, tint: Color3
 
 fn body(app: &mut App, ui: &mut Ui, now: f64) {
     let Some(track) = app.current().cloned() else { return };
+    if app.np_tab != NpTab::Info {
+        super::music_insights::mark_hidden(ui.ctx());
+    }
     let look = app.look();
     let area = ui.max_rect();
     let video = app.shown_video().cloned();
