@@ -546,6 +546,10 @@ fn header_extras(app: &mut App, ui: &mut Ui, full_w: f32, t: f32, alpha: f32, co
     if up.clicked() {
         app.toggle_queue();
     }
+    let info = chip(ui, "Info", app.np_tab == NpTab::Info);
+    if info.clicked() {
+        app.np_tab = if app.np_tab == NpTab::Info { NpTab::Art } else { NpTab::Info };
+    }
     // A song without lyrics: the chip is off and does nothing, but the choice stays
     // Lyrics so the next song that has them shows them.
     let lyr = ui.scope(|ui| {
@@ -558,7 +562,7 @@ fn header_extras(app: &mut App, ui: &mut Ui, full_w: f32, t: f32, alpha: f32, co
     if lyr.inner.clicked() {
         app.np_tab = if app.np_tab == NpTab::Lyrics { NpTab::Art } else { NpTab::Lyrics };
     }
-    focused |= up.has_focus() || rel.has_focus() || lyr.inner.has_focus() || com.is_some_and(|c| c.has_focus());
+    focused |= up.has_focus() || info.has_focus() || rel.has_focus() || lyr.inner.has_focus() || com.is_some_and(|c| c.has_focus());
     // Sing, left of Lyrics: songs with lyrics or not.
     focused |= super::sing::chip(app, ui, compact);
     // Leftmost, and quieter than the tabs: what the audio playing is. A click opens Song info.
@@ -732,7 +736,7 @@ fn panel_motion(app: &App, ctx: &egui::Context, track_id: &str, no_lyrics: bool,
             }
             let want = match app.np_tab {
                 NpTab::Art => false,
-                NpTab::UpNext | NpTab::Related | NpTab::Comments => true,
+                NpTab::UpNext | NpTab::Related | NpTab::Comments | NpTab::Info => true,
                 NpTab::Lyrics => {
                     let loaded_lyrics = if no_lyrics {
                         Some(false)
@@ -833,6 +837,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                 NpTab::Lyrics => lyrics_panel(app, &mut panel_ui, panel_rect, now, true),
                 NpTab::Related => super::related::panel(app, &mut panel_ui, now),
                 NpTab::Comments => super::comments::panel(app, &mut panel_ui),
+                NpTab::Info => super::music_insights::panel(&mut panel_ui),
                 NpTab::UpNext | NpTab::Art => {}
             }
             let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
@@ -866,6 +871,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
             NpTab::Lyrics => lyrics_panel(app, &mut middle_ui, middle_rect, now, true),
             NpTab::Related => super::related::panel(app, &mut middle_ui, now),
             NpTab::Comments => super::comments::panel(app, &mut middle_ui),
+            NpTab::Info => super::music_insights::panel(&mut middle_ui),
             NpTab::UpNext | NpTab::Art => {}
         }
         let mut queue_ui = ui.new_child(egui::UiBuilder::new().max_rect(queue_rect));
@@ -997,7 +1003,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
     });
     // Switching between Lyrics, Up next and Comments: the old one fades out over the first 55%,
     // the new one fades in and rises into place from a third of the way.
-    for (tab, key) in [(NpTab::Lyrics, "np-tab-lyrics"), (NpTab::UpNext, "np-tab-upnext"), (NpTab::Related, "np-tab-related"), (NpTab::Comments, "np-tab-comments")] {
+    for (tab, key) in [(NpTab::Lyrics, "np-tab-lyrics"), (NpTab::UpNext, "np-tab-upnext"), (NpTab::Related, "np-tab-related"), (NpTab::Comments, "np-tab-comments"), (NpTab::Info, "np-tab-info")] {
         let w = ui.ctx().animate_bool_with_time(egui::Id::unique(key), panel_tab == tab, 0.45 * theme::speed());
         if w > 0.0 && w < 1.0 {
             ui.ctx().request_repaint();
@@ -1024,6 +1030,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
             NpTab::Lyrics => lyrics_panel(app, &mut rui, r, now, centered),
             NpTab::Related => super::related::panel(app, &mut rui, now),
             NpTab::Comments => super::comments::panel(app, &mut rui),
+            NpTab::Info => super::music_insights::panel(&mut rui),
             _ => super::shell::queue_list(app, &mut rui, "np"),
         }
     }
