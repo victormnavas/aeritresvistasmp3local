@@ -86,8 +86,14 @@ pub fn panel(app: &mut App, ui: &mut Ui, now: f64) {
             }
         }
         Load::Ready => {
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    widgets::title_size_menu(ui, &mut app.related_title_px);
+                });
+            });
             let rows = Rows::new(app, now).without_replay();
             let mut picked = None;
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("np-row-title-px"), app.related_title_px));
             egui::ScrollArea::vertical().id_salt(("np-related", &video)).auto_shrink(false).show(ui, |ui| {
                 for (i, s) in app.related.shelves.iter().enumerate() {
                     let title = browse_label(&s.title);
@@ -130,6 +136,7 @@ pub fn panel(app: &mut App, ui: &mut Ui, now: f64) {
                 }
                 ui.add_space(12.0);
             });
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("np-row-title-px"), 14.5_f32));
             if let Some(t) = picked {
                 app.actions.push(rows.open_song(t));
             }
