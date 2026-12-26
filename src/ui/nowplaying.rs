@@ -560,10 +560,10 @@ fn header_extras(app: &mut App, ui: &mut Ui, full_w: f32, t: f32, alpha: f32, co
     }
     let heard = app.playing_track().cloned();
     let info = chip(ui, crate::tr!("ui-song-info"), false);
-    if info.clicked() {
-        if let Some(track) = heard.clone() {
-            app.actions.push(Action::SongInfo(track));
-        }
+    if info.clicked()
+        && let Some(track) = heard.clone()
+    {
+        app.actions.push(Action::SongInfo(track));
     }
     focused |= up.has_focus() || rel.has_focus() || lyr.inner.has_focus() || info.has_focus() || com.is_some_and(|c| c.has_focus());
     // Sing, left of Lyrics: songs with lyrics or not.
