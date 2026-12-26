@@ -9,7 +9,7 @@ use crate::model::{Target, Track};
 use crate::theme;
 use crate::ytm::Duplicates;
 
-use super::{Action, App, Dialog, NewCover, Page, BackupPrompt, SongCredits, notes, pages, widgets};
+use super::{Action, App, Dialog, NewCover, Page, BackupPrompt, SongCredits, SongInfoAlbum, SongInfoArtist, SongInfoTab, notes, pages, widgets};
 
 /// State for the manual lyrics search and local file import dialog.
 pub(super) struct ManualLyrics {
@@ -993,95 +993,269 @@ fn lyrics_result_row(ui: &mut Ui, idx: usize, lyrics: &crate::lyrics::Lyrics) ->
     resp.clicked()
 }
 
-/// Song info: the song, its length, the audio playing (when it's this song), then each
-/// credited role with its names, one per line.
-fn song_info_dialog(ui: &mut Ui, track: &Track, credits: &SongCredits, audio: Option<&crate::quality::StreamInfo>) -> bool {
-    // Read-only fields remain selectable: credits and names are useful to copy.
+/// Song info keeps the approved artwork-led Aeri style and adds separate views for
+/// the song, its album, its artist and the actual audio stream.
+fn song_info_dialog(
+    ui: &mut Ui,
+    track: &Track,
+    credits: &SongCredits,
+    album: &SongInfoAlbum,
+    artist: &SongInfoArtist,
+    tab: &mut SongInfoTab,
+    audio: Option<&crate::quality::StreamInfo>,
+) -> bool {
     ui.style_mut().interaction.selectable_labels = true;
     let line = |ui: &mut Ui, text: &str, font: egui::FontId, color: Color32| {
         ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(color)).wrap());
     };
 
-    // A compact artwork-led header gives the dialog a proper music identity instead of
-    // presenting the song as an unformatted list of labels.
     egui::Frame::new()
         .fill(theme::glass(0.08))
         .corner_radius(egui::CornerRadius::same(12))
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
-                let (cover, _) = ui.allocate_exact_size(egui::vec2(104.0, 104.0), egui::Sense::hover());
-                widgets::paint_song_cover(ui, cover, track, 9.0);
+                let (cover, _) = ui.allocate_exact_size(egui::vec2(82.0, 82.0), egui::Sense::hover());
+                widgets::paint_song_cover(ui, cover, track, 8.0);
                 ui.add_space(12.0);
                 ui.vertical(|ui| {
-                    ui.add_space(5.0);
-                    line(ui, &track.title, theme::bold(18.0), theme::text());
-                    ui.add_space(5.0);
-                    let artist = track.artist_line();
-                    if !artist.is_empty() {
-                        line(ui, &artist, theme::regular(13.5), theme::text_dim());
+                    ui.add_space(3.0);
+                    line(ui, &track.title, theme::bold(17.0), theme::text());
+                    ui.add_space(4.0);
+                    let names = track.artist_line();
+                    if !names.is_empty() {
+                        line(ui, &names, theme::regular(13.0), theme::text_dim());
                     }
                     if let Some(album) = &track.album {
-                        ui.add_space(8.0);
-                        field_label(ui, crate::tr!("ui-album"));
-                        line(ui, &album.name, theme::regular(13.0), theme::text());
-                    }
-                    if let Some(duration) = track.duration {
-                        ui.add_space(8.0);
-                        field_label(ui, crate::tr!("ui-duration"));
-                        line(ui, &super::fmt_time(duration), theme::regular(13.0), theme::text());
+                        ui.add_space(6.0);
+                        line(ui, &album.name, theme::semibold(12.5), theme::text());
                     }
                 });
             });
         });
 
-    if let Some(audio) = audio {
-        ui.add_space(14.0);
-        field_label(ui, crate::tr!("ui-audio-quality"));
-        if let Some(details) = audio.full() {
-            line(ui, &details, theme::semibold(13.5), theme::text());
-            ui.add_space(3.0);
-        }
-        line(ui, &audio.origin_label(), theme::regular(12.5), theme::text_dim());
-    }
-
-    if !matches!(credits, SongCredits::None) {
-        ui.add_space(16.0);
-        ui.separator();
-        ui.add_space(10.0);
-        ui.label(egui::RichText::new(crate::tr!("ui-song-info")).font(theme::semibold(14.0)).color(theme::text()));
-        ui.add_space(8.0);
-        match credits {
-            SongCredits::None => {}
-            SongCredits::Loading => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    line(ui, crate::tr!("ui-loading"), theme::regular(13.0), theme::text_dim());
-                });
+    ui.add_space(12.0);
+    ui.horizontal_wrapped(|ui| {
+        for (choice, label) in [
+            (SongInfoTab::Song, crate::tr!("ui-song-info")),
+            (SongInfoTab::Album, crate::tr!("ui-album")),
+            (SongInfoTab::Artist, crate::tr!("ui-artist")),
+            (SongInfoTab::Audio, crate::tr!("ui-audio-quality")),
+        ] {
+            if widgets::pill(ui, label, None, *tab == choice).clicked() {
+                *tab = choice;
             }
-            SongCredits::Failed => line(ui, crate::tr!("dialog-credits-failed"), theme::regular(13.0), theme::text_dim()),
-            SongCredits::Loaded(credits) if credits.is_empty() => line(ui, crate::tr!("dialog-no-credits"), theme::regular(13.0), theme::text_dim()),
-            SongCredits::Loaded(credits) => {
-                let tall = (ui.ctx().content_rect().height() - 330.0).clamp(100.0, 300.0);
-                egui::ScrollArea::vertical().max_height(tall).auto_shrink([false, true]).show(ui, |ui| {
-                    for (i, credit) in credits.iter().enumerate() {
-                        if i > 0 {
-                            ui.add_space(12.0);
-                            ui.separator();
-                            ui.add_space(8.0);
+        }
+    });
+    ui.add_space(10.0);
+    let tall = (ui.ctx().content_rect().height() - 300.0).clamp(130.0, 440.0);
+    egui::ScrollArea::vertical().max_height(tall).auto_shrink([false, true]).show(ui, |ui| {
+        match tab {
+            SongInfoTab::Song => {
+                egui::Frame::new()
+                    .fill(theme::glass(0.06))
+                    .corner_radius(egui::CornerRadius::same(10))
+                    .inner_margin(egui::Margin::same(12))
+                    .show(ui, |ui| {
+                        field_label(ui, crate::tr!("ui-duration"));
+                        if let Some(duration) = track.duration {
+                            line(ui, &super::fmt_time(duration), theme::semibold(14.0), theme::text());
+                        } else {
+                            line(ui, "—", theme::regular(13.0), theme::text_dim());
                         }
-                        field_label(ui, &credit.role);
-                        for name in &credit.names {
-                            line(ui, name, theme::regular(13.5), theme::text());
-                            ui.add_space(3.0);
+                        if let Some(number) = track.track_nr {
+                            ui.add_space(8.0);
+                            field_label(ui, crate::tr!("ui-track"));
+                            line(ui, &number.to_string(), theme::regular(13.0), theme::text());
+                        }
+                        if track.explicit {
+                            ui.add_space(8.0);
+                            line(ui, "Explicit", theme::semibold(12.0), theme::text_dim());
+                        }
+                    });
+
+                ui.add_space(14.0);
+                ui.label(egui::RichText::new(crate::tr!("ui-song-info")).font(theme::semibold(14.0)).color(theme::text()));
+                ui.add_space(8.0);
+                match credits {
+                    SongCredits::None => line(ui, crate::tr!("dialog-no-credits"), theme::regular(13.0), theme::text_dim()),
+                    SongCredits::Loading => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            line(ui, crate::tr!("ui-loading"), theme::regular(13.0), theme::text_dim());
+                        });
+                    }
+                    SongCredits::Failed => line(ui, crate::tr!("dialog-credits-failed"), theme::regular(13.0), theme::text_dim()),
+                    SongCredits::Loaded(found) if found.is_empty() => line(ui, crate::tr!("dialog-no-credits"), theme::regular(13.0), theme::text_dim()),
+                    SongCredits::Loaded(found) => {
+                        for (i, credit) in found.iter().enumerate() {
+                            if i > 0 {
+                                ui.add_space(10.0);
+                                ui.separator();
+                                ui.add_space(8.0);
+                            }
+                            field_label(ui, &credit.role);
+                            for name in &credit.names {
+                                line(ui, name, theme::regular(13.5), theme::text());
+                            }
                         }
                     }
-                });
+                }
+            }
+            SongInfoTab::Album => {
+                match album {
+                    SongInfoAlbum::None => line(ui, crate::tr!("dialog-no-credits"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoAlbum::Loading => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            line(ui, crate::tr!("ui-loading"), theme::regular(13.0), theme::text_dim());
+                        });
+                    }
+                    SongInfoAlbum::Failed => line(ui, crate::tr!("dialog-credits-failed"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoAlbum::Loaded(info) => {
+                        let cover_track = Track {
+                            id: String::new(),
+                            title: info.title.clone(),
+                            artists: info.artists.clone(),
+                            album: None,
+                            duration: None,
+                            thumbs: info.thumbs.clone(),
+                            track_nr: None,
+                            plays: None,
+                            music_video: false,
+                            video: false,
+                            explicit: false,
+                            stands_for: None,
+                        };
+                        egui::Frame::new()
+                            .fill(theme::glass(0.07))
+                            .corner_radius(egui::CornerRadius::same(10))
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                ui.horizontal_top(|ui| {
+                                    let (cover, _) = ui.allocate_exact_size(egui::vec2(92.0, 92.0), egui::Sense::hover());
+                                    widgets::paint_song_cover(ui, cover, &cover_track, 8.0);
+                                    ui.add_space(12.0);
+                                    ui.vertical(|ui| {
+                                        line(ui, &info.title, theme::bold(16.0), theme::text());
+                                        ui.add_space(5.0);
+                                        line(ui, &info.subtitle, theme::regular(12.5), theme::text_dim());
+                                        ui.add_space(8.0);
+                                        let seconds: u32 = info.tracks.iter().filter_map(|t| t.duration).sum();
+                                        let count = info.count.unwrap_or(info.tracks.len() as u64);
+                                        line(ui, &format!("{count} tracks · {}", super::fmt_time(seconds)), theme::regular(12.0), theme::text_dim());
+                                    });
+                                });
+                            });
+                        if let Some(description) = &info.description {
+                            ui.add_space(12.0);
+                            field_label(ui, crate::tr!("ui-description"));
+                            line(ui, description, theme::regular(13.0), theme::text_dim());
+                        }
+                        ui.add_space(14.0);
+                        field_label(ui, crate::tr!("ui-tracklist"));
+                        for (index, song) in info.tracks.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                let number = song.track_nr.map_or(index + 1, usize::from);
+                                line(ui, &format!("{number:02}"), theme::regular(11.5), theme::text_faint());
+                                ui.add_space(8.0);
+                                ui.vertical(|ui| {
+                                    line(ui, &song.title, theme::regular(12.5), theme::text());
+                                    if !song.artist_line().is_empty() {
+                                        line(ui, &song.artist_line(), theme::regular(11.0), theme::text_dim());
+                                    }
+                                });
+                                if let Some(duration) = song.duration {
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        line(ui, &super::fmt_time(duration), theme::regular(11.5), theme::text_dim());
+                                    });
+                                }
+                            });
+                            ui.add_space(7.0);
+                        }
+                    }
+                }
+            }
+            SongInfoTab::Artist => {
+                match artist {
+                    SongInfoArtist::None => line(ui, crate::tr!("dialog-no-credits"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoArtist::Loading => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            line(ui, crate::tr!("ui-loading"), theme::regular(13.0), theme::text_dim());
+                        });
+                    }
+                    SongInfoArtist::Failed => line(ui, crate::tr!("dialog-credits-failed"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoArtist::Loaded(info) => {
+                        let cover_track = Track {
+                            id: String::new(),
+                            title: info.name.clone(),
+                            artists: vec![crate::model::Link { name: info.name.clone(), id: Some(info.id.clone()) }],
+                            album: None,
+                            duration: None,
+                            thumbs: info.banner.clone(),
+                            track_nr: None,
+                            plays: None,
+                            music_video: false,
+                            video: false,
+                            explicit: false,
+                            stands_for: None,
+                        };
+                        egui::Frame::new()
+                            .fill(theme::glass(0.07))
+                            .corner_radius(egui::CornerRadius::same(10))
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                ui.horizontal_top(|ui| {
+                                    let (cover, _) = ui.allocate_exact_size(egui::vec2(92.0, 92.0), egui::Sense::hover());
+                                    widgets::paint_song_cover(ui, cover, &cover_track, 8.0);
+                                    ui.add_space(12.0);
+                                    ui.vertical(|ui| {
+                                        line(ui, &info.name, theme::bold(16.0), theme::text());
+                                        if let Some(listeners) = info.monthly_audience {
+                                            ui.add_space(6.0);
+                                            line(ui, &format!("{listeners} monthly listeners"), theme::regular(11.5), theme::text_dim());
+                                        }
+                                        if let Some(subscribers) = info.subscribers {
+                                            line(ui, &format!("{subscribers} subscribers"), theme::regular(11.5), theme::text_dim());
+                                        }
+                                    });
+                                });
+                            });
+                        if let Some(description) = &info.description {
+                            ui.add_space(12.0);
+                            field_label(ui, crate::tr!("ui-description"));
+                            line(ui, description, theme::regular(13.0), theme::text_dim());
+                        }
+                        if !info.top.is_empty() {
+                            ui.add_space(14.0);
+                            field_label(ui, crate::tr!("ui-top-songs"));
+                            for (index, song) in info.top.iter().take(8).enumerate() {
+                                line(ui, &format!("{}. {}", index + 1, song.title), theme::regular(12.5), theme::text());
+                                ui.add_space(4.0);
+                            }
+                        }
+                        ui.add_space(12.0);
+                        field_label(ui, crate::tr!("ui-discography"));
+                        line(ui, &format!("{} releases · {} playlists · {} similar artists", info.releases.len(), info.playlists.len(), info.similar.len()), theme::regular(12.5), theme::text_dim());
+                    }
+                }
+            }
+            SongInfoTab::Audio => {
+                field_label(ui, crate::tr!("ui-audio-quality"));
+                if let Some(audio) = audio {
+                    if let Some(details) = audio.full() {
+                        line(ui, &details, theme::semibold(14.0), theme::text());
+                        ui.add_space(5.0);
+                    }
+                    line(ui, &audio.origin_label(), theme::regular(12.5), theme::text_dim());
+                } else {
+                    line(ui, "Audio stream details are available while this track is playing.", theme::regular(12.5), theme::text_dim());
+                }
             }
         }
-    }
-
-    ui.add_space(20.0);
+    });
+    ui.add_space(16.0);
     done_button(ui)
 }
 
