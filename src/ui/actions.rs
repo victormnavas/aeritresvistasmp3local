@@ -11,7 +11,7 @@ use crate::ytm::SongRating;
 use super::lists::{self, LIBRARY_SONGS, LIKED_MUSIC};
 use super::queue::{QueueFill, QueueList};
 use super::undo::Undo;
-use super::{Action, App, Dialog, LibTab, NpTab, Page, SongCredits, Unlike, jam, palette, transfer};
+use super::{Action, App, Dialog, LibTab, NpTab, Page, SongCredits, SongInfoAlbum, SongInfoArtist, SongInfoTab, Unlike, jam, palette, transfer};
 
 fn local_audio_extension(path: &std::path::Path) -> bool {
     path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| {
