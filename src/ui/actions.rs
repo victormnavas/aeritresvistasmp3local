@@ -597,14 +597,37 @@ impl App {
                 if t.duration.is_none() && self.playing_id() == Some(t.id.as_str()) {
                     t.duration = self.audio.status.stream_duration(self.generation).map(|d| d.as_secs() as u32);
                 }
-                // Uploads have none to ask for.
-                let credits = if crate::ytm::upload_entity(&t.id).is_none() {
+                // All enrichment starts here, only because the listener explicitly opened
+                // Song info. Nothing is looked up just because a track starts playing.
+                let video_id = t.id.clone();
+                let is_upload = crate::ytm::upload_entity(&t.id).is_some();
+                let credits = if !is_upload {
                     self.backend.request(Req::Credits(t.clone()));
                     SongCredits::Loading
                 } else {
                     SongCredits::None
                 };
-                self.dialog = Some(Dialog::SongInfo { track: t, credits });
+                let album = if !is_upload {
+                    if let Some(album_id) = t.album.as_ref().and_then(|a| a.id.clone()) {
+                        self.backend.request(Req::SongInfoAlbum { video_id: video_id.clone(), album_id });
+                        SongInfoAlbum::Loading
+                    } else {
+                        SongInfoAlbum::None
+                    }
+                } else {
+                    SongInfoAlbum::None
+                };
+                let artist = if !is_upload {
+                    if let Some(artist_id) = t.first_artist_id().map(str::to_owned) {
+                        self.backend.request(Req::SongInfoArtist { video_id: video_id.clone(), artist_id });
+                        SongInfoArtist::Loading
+                    } else {
+                        SongInfoArtist::None
+                    }
+                } else {
+                    SongInfoArtist::None
+                };
+                self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, tab: SongInfoTab::Song });
             }
             Action::Description(title, text) => self.dialog = Some(Dialog::Description { title, text }),
             Action::PreviewAlbumCover(thumbs) => self.dialog = Some(Dialog::AlbumCover(super::dialogs::AlbumCover::new(thumbs))),
