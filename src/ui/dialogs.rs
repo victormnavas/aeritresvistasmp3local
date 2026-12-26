@@ -1070,7 +1070,7 @@ fn song_info_dialog(
                         }
                         if track.explicit {
                             ui.add_space(8.0);
-                            line(ui, "Explicit", theme::semibold(12.0), theme::text_dim());
+                            line(ui, crate::tr!("song-info-explicit"), theme::semibold(12.0), theme::text_dim());
                         }
                     });
 
@@ -1143,7 +1143,7 @@ fn song_info_dialog(
                                         ui.add_space(8.0);
                                         let seconds: u32 = info.tracks.iter().filter_map(|t| t.duration).sum();
                                         let count = info.count.unwrap_or(info.tracks.len() as u64);
-                                        line(ui, &format!("{count} tracks · {}", super::fmt_time(seconds)), theme::regular(12.0), theme::text_dim());
+                                        line(ui, &crate::tr!("song-info-track-count", count = count, duration = super::fmt_time(seconds)), theme::regular(12.0), theme::text_dim());
                                     });
                                 });
                             });
@@ -1214,10 +1214,10 @@ fn song_info_dialog(
                                         line(ui, &info.name, theme::bold(16.0), theme::text());
                                         if let Some(listeners) = info.monthly_audience {
                                             ui.add_space(6.0);
-                                            line(ui, &format!("{listeners} monthly listeners"), theme::regular(11.5), theme::text_dim());
+                                            line(ui, &crate::tr!("song-info-monthly-listeners", count = listeners), theme::regular(11.5), theme::text_dim());
                                         }
                                         if let Some(subscribers) = info.subscribers {
-                                            line(ui, &format!("{subscribers} subscribers"), theme::regular(11.5), theme::text_dim());
+                                            line(ui, &crate::tr!("song-info-subscribers", count = subscribers), theme::regular(11.5), theme::text_dim());
                                         }
                                     });
                                 });
@@ -1250,7 +1250,7 @@ fn song_info_dialog(
                     }
                     line(ui, &audio.origin_label(), theme::regular(12.5), theme::text_dim());
                 } else {
-                    line(ui, "Audio stream details are available while this track is playing.", theme::regular(12.5), theme::text_dim());
+                    line(ui, crate::tr!("song-info-audio-not-playing"), theme::regular(12.5), theme::text_dim());
                 }
             }
         }
