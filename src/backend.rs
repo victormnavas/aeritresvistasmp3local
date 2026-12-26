@@ -336,9 +336,10 @@ static LYRICS_EDITS: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync:
 /// A short TTL keeps album/artist pages fresh without refetching them repeatedly.
 const SONG_INFO_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 const SONG_INFO_CACHE_LIMIT: usize = 48;
-static SONG_INFO_ALBUMS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<Collection>)>>> = std::sync::LazyLock::new(Default::default);
-static SONG_INFO_CREDITS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<Vec<ytm::Credit>>)>>> = std::sync::LazyLock::new(Default::default);
-static SONG_INFO_ARTISTS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<ArtistPage>)>>> = std::sync::LazyLock::new(Default::default);
+type SongInfoCache<T> = std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<T>)>>>;
+static SONG_INFO_ALBUMS: SongInfoCache<Collection> = std::sync::LazyLock::new(Default::default);
+static SONG_INFO_CREDITS: SongInfoCache<Vec<ytm::Credit>> = std::sync::LazyLock::new(Default::default);
+static SONG_INFO_ARTISTS: SongInfoCache<ArtistPage> = std::sync::LazyLock::new(Default::default);
 
 fn song_info_credits_cached(id: &str) -> Option<Vec<ytm::Credit>> {
     let mut cache = SONG_INFO_CREDITS.lock().unwrap_or_else(|e| e.into_inner());
