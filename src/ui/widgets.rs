@@ -2112,9 +2112,9 @@ pub fn title_size_menu(ui: &mut Ui, size: &mut f32) {
     ui.menu_button("Aa", |ui| {
         ui.set_min_width(190.0);
         ui.label("Tamaño de los títulos");
-        ui.add(egui::Slider::new(size, 12.0..=22.0).step_by(0.5).suffix(" px"));
+        ui.add(egui::Slider::new(size, 13.0..=20.0).step_by(0.5).suffix(" px"));
         if ui.button("Restablecer").clicked() {
-            *size = 15.5;
+            *size = 16.5;
         }
     });
 }
@@ -2525,7 +2525,8 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
         (_, Some(by)) => Some(by.clone()),
         (sub, _) => sub,
     };
-    let title_y = if sub.is_some() { cy - 18.0 } else { cy - 9.0 };
+    let title_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("np-row-title-px"))).unwrap_or(16.5).clamp(13.0, 20.0);
+    let title_y = if sub.is_some() { cy - (title_px * 1.2 + 2.0) } else { cy - title_px * 0.6 };
     // A downloaded song is marked at the start of its second line (of its only one, with none).
     let marked = crate::downloads::is_listed(t);
     let mark_w = if marked { DOWNLOAD_MARK_W } else { 0.0 };
@@ -2533,7 +2534,6 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
     if marked {
         download_mark(ui, x, if sub.is_some() { cy + 10.0 } else { cy }, opacity);
     }
-    let title_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("np-row-title-px"))).unwrap_or(14.5).clamp(12.0, 22.0);
     title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(title_px), title_col, title_room);
     if let Some(sub) = &sub {
         // Left out, the artists aren't linked either: "M" would find the M of "1M plays".
