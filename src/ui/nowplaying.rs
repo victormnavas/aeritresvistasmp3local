@@ -558,9 +558,12 @@ fn header_extras(app: &mut App, ui: &mut Ui, full_w: f32, t: f32, alpha: f32, co
     if lyr.inner.clicked() {
         app.np_tab = if app.np_tab == NpTab::Lyrics { NpTab::Art } else { NpTab::Lyrics };
     }
+    let heard = app.playing_track().cloned();
     let info = chip(ui, crate::tr!("ui-song-info"), false);
     if info.clicked() {
-        app.actions.push(Action::SongInfo(heard.clone()));
+        if let Some(track) = heard.clone() {
+            app.actions.push(Action::SongInfo(track));
+        }
     }
     focused |= up.has_focus() || rel.has_focus() || lyr.inner.has_focus() || info.has_focus() || com.is_some_and(|c| c.has_focus());
     // Sing, left of Lyrics: songs with lyrics or not.
@@ -569,7 +572,6 @@ fn header_extras(app: &mut App, ui: &mut Ui, full_w: f32, t: f32, alpha: f32, co
     // Left out where the window is too narrow for it beside the Song/Video switch (Song
     // info's Audio row still says it). The layout is where everything ends up slid out,
     // so this doesn't change as they slide.
-    let heard = app.playing_track().cloned();
     let space = if compact { 2.0 } else { 6.0 };
     // Beside the song's name instead (Settings › Appearance), not here as well, unless the
     // title can't show it (the corner layout, the info card, a hidden title).
