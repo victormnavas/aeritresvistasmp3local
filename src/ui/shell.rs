@@ -3264,8 +3264,8 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
     // click itself is read inside, where it's borrowed.
     let mut picked_click = None;
     ui.ctx().data_mut(|d| {
-        d.insert_temp(egui::Id::new("np-row-title-px"), app.queue_title_px);
-        d.insert_temp(egui::Id::new("np-row-comment-px"), app.queue_comment_px);
+        d.insert_temp(egui::Id::unique("np-row-title-px"), app.queue_title_px);
+        d.insert_temp(egui::Id::unique("np-row-comment-px"), app.queue_comment_px);
     });
     area.show(ui, |ui| {
         let accent = app.accent_color();
@@ -3324,8 +3324,8 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
         }
     });
     ui.ctx().data_mut(|d| {
-        d.insert_temp(egui::Id::new("np-row-title-px"), 14.5_f32);
-        d.insert_temp(egui::Id::new("np-row-comment-px"), 12.5_f32);
+        d.insert_temp(egui::Id::unique("np-row-title-px"), 14.5_f32);
+        d.insert_temp(egui::Id::unique("np-row-comment-px"), 12.5_f32);
     });
     if let Some((i, pick)) = picked_click {
         app.queue.sel.click(i, pick);
