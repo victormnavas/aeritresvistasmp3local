@@ -1237,7 +1237,16 @@ fn song_info_dialog(
                         }
                         ui.add_space(12.0);
                         field_label(ui, crate::tr!("ui-discography"));
-                        line(ui, &format!("{} releases · {} playlists · {} similar artists", info.releases.len(), info.playlists.len(), info.similar.len()), theme::regular(12.5), theme::text_dim());
+                        for shelf in info.releases.iter().take(4) {
+                            if shelf.cards.is_empty() { continue; }
+                            ui.add_space(7.0);
+                            field_label(ui, &shelf.title);
+                            for release in shelf.cards.iter().take(4) {
+                                line(ui, &release.title, theme::regular(12.5), theme::text());
+                            }
+                        }
+                        ui.add_space(8.0);
+                        line(ui, &format!("{} playlists · {} similar artists", info.playlists.len(), info.similar.len()), theme::regular(11.5), theme::text_dim());
                     }
                 }
             }
