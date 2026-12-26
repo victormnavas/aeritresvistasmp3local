@@ -14,7 +14,7 @@ use crate::ytm::{HomePage, Scope};
 use crate::remote::{Cmd, RepeatMode};
 
 use super::dialogs::DownloadConfirmation;
-use super::{Action, App, Dialog, HomeState, LibTab, Page, PlayingAs, Repeat, Sleep, SongCredits, dev_var};
+use super::{Action, App, Dialog, HomeState, LibTab, Page, PlayingAs, Repeat, Sleep, SongCredits, SongInfoAlbum, SongInfoArtist, dev_var};
 
 impl App {
     pub(super) fn pump(&mut self, ctx: &egui::Context, now: f64) {
@@ -930,7 +930,7 @@ impl App {
                 }
             }
             Resp::Credits { video_id, credits: found } => {
-                if let Some(Dialog::SongInfo { track, credits }) = &mut self.dialog
+                if let Some(Dialog::SongInfo { track, credits, .. }) = &mut self.dialog
                     && track.id == video_id
                 {
                     *credits = found.map_or(SongCredits::Failed, SongCredits::Loaded);
