@@ -3240,6 +3240,11 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
     let picking = app.queue.sel.on;
     let start = app.queue.index.unwrap_or(0);
     // Above the list, so they stay in sight however far up it's scrolled.
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            widgets::title_size_menu(ui, &mut app.queue_title_px);
+        });
+    });
     playing_from(app, ui);
     autoplay_toggle(ui, &mut app.autoplay, q.side_pad, crate::tr!("ui-auto-similar"));
     if app.jam.is_host() {
@@ -3258,6 +3263,7 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
     // A pick made while picking goes on `sel` once the list is done with `app.queue`; the
     // click itself is read inside, where it's borrowed.
     let mut picked_click = None;
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("np-row-title-px"), app.queue_title_px));
     area.show(ui, |ui| {
         let accent = app.accent_color();
         // Songs played from your own playlist can come out of it, by their row.
@@ -3314,6 +3320,7 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
             ui.add_space(64.0);
         }
     });
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("np-row-title-px"), 14.5_f32));
     if let Some((i, pick)) = picked_click {
         app.queue.sel.click(i, pick);
     }
