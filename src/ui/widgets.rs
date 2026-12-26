@@ -2108,13 +2108,17 @@ pub fn equalizer_shown(ctx: &egui::Context) -> bool {
 }
 
 /// Small, unobtrusive text-size control used by Now Playing's song lists.
-pub fn title_size_menu(ui: &mut Ui, size: &mut f32) {
+pub fn title_size_menu(ui: &mut Ui, title_size: &mut f32, comment_size: &mut f32) {
     ui.menu_button("Aa", |ui| {
-        ui.set_min_width(190.0);
+        ui.set_min_width(210.0);
         ui.label("Tamaño de los títulos");
-        ui.add(egui::Slider::new(size, 13.0..=20.0).step_by(0.5).suffix(" px"));
+        ui.add(egui::Slider::new(title_size, 13.0..=20.0).step_by(0.5).suffix(" px"));
+        ui.add_space(4.0);
+        ui.label("Tamaño de los comentarios");
+        ui.add(egui::Slider::new(comment_size, 10.0..=16.0).step_by(0.5).suffix(" px"));
         if ui.button("Restablecer").clicked() {
-            *size = 16.5;
+            *title_size = 16.5;
+            *comment_size = 12.5;
         }
     });
 }
@@ -2526,7 +2530,8 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
         (sub, _) => sub,
     };
     let title_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("np-row-title-px"))).unwrap_or(16.5).clamp(13.0, 20.0);
-    let title_y = if sub.is_some() { cy - (title_px * 1.2 + 2.0) } else { cy - title_px * 0.6 };
+    let comment_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("np-row-comment-px"))).unwrap_or(12.5).clamp(10.0, 16.0);
+    let title_y = if sub.is_some() { cy - (title_px * 1.2 + comment_px * 0.55 + 2.0) } else { cy - title_px * 0.6 };
     // A downloaded song is marked at the start of its second line (of its only one, with none).
     let marked = crate::downloads::is_listed(t);
     let mark_w = if marked { DOWNLOAD_MARK_W } else { 0.0 };
@@ -2538,7 +2543,7 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
     if let Some(sub) = &sub {
         // Left out, the artists aren't linked either: "M" would find the M of "1M plays".
         let links = if o.album_artists { &[][..] } else { &t.artists[..] };
-        artist_text(ui, pos2(x + mark_w, cy + 2.0), sub, links, video_id, theme::regular(13.0), dim, title_w - mark_w, acts);
+        artist_text(ui, pos2(x + mark_w, cy + 2.0), sub, links, video_id, theme::regular(comment_px), dim, title_w - mark_w, acts);
     }
     if let Some(ax) = artist_x {
         // Its own column: the names still link, and it stops before the next column.
