@@ -337,7 +337,21 @@ static LYRICS_EDITS: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync:
 const SONG_INFO_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 const SONG_INFO_CACHE_LIMIT: usize = 48;
 static SONG_INFO_ALBUMS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<Collection>)>>> = std::sync::LazyLock::new(Default::default);
+static SONG_INFO_CREDITS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<Vec<ytm::Credit>>)>>> = std::sync::LazyLock::new(Default::default);
 static SONG_INFO_ARTISTS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<ArtistPage>)>>> = std::sync::LazyLock::new(Default::default);
+
+fn song_info_credits_cached(id: &str) -> Option<Vec<ytm::Credit>> {
+    let mut cache = SONG_INFO_CREDITS.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.get(id).is_some_and(|(at, _)| at.elapsed() >= SONG_INFO_CACHE_TTL) { cache.remove(id); }
+    cache.get(id).map(|(_, value)| value.as_ref().clone())
+}
+
+fn song_info_credits_remember(id: String, value: Vec<ytm::Credit>) {
+    let mut cache = SONG_INFO_CREDITS.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|_, (at, _)| at.elapsed() < SONG_INFO_CACHE_TTL);
+    if cache.len() >= SONG_INFO_CACHE_LIMIT { cache.clear(); }
+    cache.insert(id, (std::time::Instant::now(), Arc::new(value)));
+}
 
 fn song_info_album_cached(id: &str) -> Option<Arc<Collection>> {
     let mut cache = SONG_INFO_ALBUMS.lock().unwrap_or_else(|e| e.into_inner());
@@ -2481,11 +2495,23 @@ impl Backend {
                     }
                 },
                 Req::Credits(t) => {
-                    // Only songs have credits: a music video's are its song version's.
-                    let song = self.song_version(&t.id, Some(&t), PREFETCH_SONG_WAIT).await;
-                    let credits = ytm::credits(api, song.as_ref().map_or(&t.id, |s| &s.id)).await
-                        .inspect_err(|e| log::warn!("song credits: {e:#}"))
-                        .ok();
+                    // Reuse the cached answer before resolving a music video's song version.
+                    let credits = if let Some(found) = song_info_credits_cached(&t.id) {
+                        Some(found)
+                    } else {
+                        // Only songs have credits: a music video's are its song version's.
+                        let song = self.song_version(&t.id, Some(&t), PREFETCH_SONG_WAIT).await;
+                        match ytm::credits(api, song.as_ref().map_or(&t.id, |s| &s.id)).await {
+                            Ok(found) => {
+                                song_info_credits_remember(t.id.clone(), found.clone());
+                                Some(found)
+                            }
+                            Err(error) => {
+                                log::warn!("song credits: {error:#}");
+                                None
+                            }
+                        }
+                    };
                     Resp::Credits { video_id: t.id, credits }
                 }
                 Req::SongInfoAlbum { video_id, album_id } => {
