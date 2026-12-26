@@ -2107,6 +2107,18 @@ pub fn equalizer_shown(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<u64>(equalizer_id())).is_some_and(|f| f + 1 >= now)
 }
 
+/// Small, unobtrusive text-size control used by Now Playing's song lists.
+pub fn title_size_menu(ui: &mut Ui, size: &mut f32) {
+    ui.menu_button("Aa", |ui| {
+        ui.set_min_width(190.0);
+        ui.label("Tamaño de los títulos");
+        ui.add(egui::Slider::new(size, 12.0..=22.0).step_by(0.5).suffix(" px"));
+        if ui.button("Restablecer").clicked() {
+            *size = 15.5;
+        }
+    });
+}
+
 pub struct RowOpts {
     pub number: Option<usize>,
     pub show_album: bool,
@@ -2521,7 +2533,8 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
     if marked {
         download_mark(ui, x, if sub.is_some() { cy + 10.0 } else { cy }, opacity);
     }
-    title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(14.5), title_col, title_room);
+    let title_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("np-row-title-px"))).unwrap_or(14.5).clamp(12.0, 22.0);
+    title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(title_px), title_col, title_room);
     if let Some(sub) = &sub {
         // Left out, the artists aren't linked either: "M" would find the M of "1M plays".
         let links = if o.album_artists { &[][..] } else { &t.artists[..] };
