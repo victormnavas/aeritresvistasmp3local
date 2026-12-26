@@ -429,8 +429,8 @@ enum Dialog {
     /// `info` until it loads; `busy` while a change is on its way; `confirm_off` asks
     /// before turning collaboration off (that removes the collaborators).
     Collaborate { id: String, info: Option<crate::ytm::Collaboration>, busy: bool, confirm_off: bool },
-    /// A song's length and credits (`track`).
-    SongInfo { track: Track, credits: SongCredits },
+    /// A song's details, plus album and artist pages loaded only after Song info is opened.
+    SongInfo { track: Track, credits: SongCredits, album: SongInfoAlbum, artist: SongInfoArtist, tab: SongInfoTab },
     /// An album's or playlist's description, in full under its `title`.
     Description { title: String, text: String },
     /// Manual lyrics search and local file import for a track.
@@ -443,6 +443,28 @@ enum SongCredits {
     None,
     Loading,
     Loaded(Vec<crate::ytm::Credit>),
+    Failed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SongInfoTab {
+    Song,
+    Album,
+    Artist,
+    Audio,
+}
+
+enum SongInfoAlbum {
+    None,
+    Loading,
+    Loaded(Arc<crate::backend::Collection>),
+    Failed,
+}
+
+enum SongInfoArtist {
+    None,
+    Loading,
+    Loaded(Arc<ArtistPage>),
     Failed,
 }
 
