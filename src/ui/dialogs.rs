@@ -507,9 +507,9 @@ impl App {
                         done = add || skip || cancel;
                     }
                     Dialog::Collaborate { info, busy, confirm_off, .. } => done = self.collaborate_dialog(ui, info, busy, confirm_off, accent),
-                    Dialog::SongInfo { track, credits } => {
+                    Dialog::SongInfo { track, credits, album, artist, tab } => {
                         let audio = self.stream_info_for(&track.id);
-                        done = song_info_dialog(ui, track, credits, audio.as_ref());
+                        done = song_info_dialog(ui, track, credits, album, artist, tab, audio.as_ref());
                     }
                     Dialog::Description { text, .. } => done = description_dialog(ui, text),
                     Dialog::ThemeUpdates(asked) => done = self.theme_updates_dialog(ui, asked, accent),
