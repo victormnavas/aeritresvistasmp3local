@@ -25,6 +25,18 @@
 
 <p align="center"><sub>Imagen de presentación creada para este fork. Es una recreación visual ilustrativa de la distribución y no una captura literal de una sesión de la aplicación.</sub></p>
 
+## En desarrollo: información musical ampliada
+
+Estoy trabajando en una nueva experiencia de información musical para que Aeri ofrezca más contexto sobre lo que escuchas. La implementación contempla:
+
+- **Información de canciones:** datos y detalles de la pista, con una presentación visual más completa.
+- **Información de álbumes:** portada, lanzamiento, género, sello discográfico, duración, lista de canciones, productores y créditos cuando esos datos estén disponibles.
+- **Información de artistas:** biografía, trayectoria, integrantes, estilos musicales, discografía y otros datos relevantes cuando existan fuentes fiables.
+- **Acceso bajo demanda:** estas consultas se realizan cuando el usuario abre la sección de información; no se buscan datos adicionales automáticamente al reproducir música.
+- **Mejoras continuas:** la presentación, la cobertura de datos y la experiencia de consulta seguirán evolucionando en próximas actualizaciones.
+
+Esta funcionalidad está en desarrollo y se irá perfeccionando progresivamente. La disponibilidad de cada dato dependerá de las fuentes consultadas; Aeri no debe presentar información no verificada como si fuera cierta.
+
 ## Diferencias de este fork
 
 Este repositorio parte de <a href="https://github.com/grapedjuice/ytm-rs">Aeri / ytm-rs</a> y mantiene su reproductor nativo, su arquitectura Rust y las funciones heredadas del proyecto original. Las siguientes son las mejoras específicas desarrolladas en este fork:
