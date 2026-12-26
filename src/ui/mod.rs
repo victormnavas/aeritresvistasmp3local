@@ -429,8 +429,8 @@ enum Dialog {
     /// `info` until it loads; `busy` while a change is on its way; `confirm_off` asks
     /// before turning collaboration off (that removes the collaborators).
     Collaborate { id: String, info: Option<crate::ytm::Collaboration>, busy: bool, confirm_off: bool },
-    /// A song's length and credits (`track`).
-    SongInfo { track: Track, credits: SongCredits },
+    /// A song's details, plus album and artist pages loaded only after Song info is opened.
+    SongInfo { track: Track, credits: SongCredits, album: SongInfoAlbum, artist: SongInfoArtist, tab: SongInfoTab },
     /// An album's or playlist's description, in full under its `title`.
     Description { title: String, text: String },
     /// Manual lyrics search and local file import for a track.
@@ -443,6 +443,28 @@ enum SongCredits {
     None,
     Loading,
     Loaded(Vec<crate::ytm::Credit>),
+    Failed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SongInfoTab {
+    Song,
+    Album,
+    Artist,
+    Audio,
+}
+
+enum SongInfoAlbum {
+    None,
+    Loading,
+    Loaded(Arc<crate::backend::Collection>),
+    Failed,
+}
+
+enum SongInfoArtist {
+    None,
+    Loading,
+    Loaded(Arc<ArtistPage>),
     Failed,
 }
 
@@ -1080,6 +1102,11 @@ pub struct App {
     lyrics_w: f32,
     /// Lyrics line alignment: 0 left, 1 centered, 2 right.
     lyrics_alignment: u8,
+    /// Song-title and secondary-text font sizes in Now Playing's Related and Up next lists.
+    related_title_px: f32,
+    related_comment_px: f32,
+    queue_title_px: f32,
+    queue_comment_px: f32,
     /// The side Up next's width, as its left edge was last dragged to.
     queue_w: f32,
     /// Where the queue floats over the page in a narrow window, as last drawn.
@@ -1800,6 +1827,10 @@ impl App {
             home_lyrics_open: false,
             lyrics_w: get("home_lyrics_width").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(420.0).clamp(300.0, 760.0),
             lyrics_alignment: get("lyrics_alignment").and_then(|v| v.parse::<u8>().ok()).filter(|v| *v <= 2).unwrap_or(1),
+            related_title_px: get("related_title_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(16.5).clamp(13.0, 20.0),
+            related_comment_px: get("related_comment_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(12.5).clamp(10.0, 16.0),
+            queue_title_px: get("queue_title_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(16.5).clamp(13.0, 20.0),
+            queue_comment_px: get("queue_comment_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(12.5).clamp(10.0, 16.0),
             suggested: Default::default(),
             playlist_suggestions: get("playlist_suggestions").is_none_or(|v| v == "1"),
             queue_w: shell::load_queue_w(get("queue_width")),
@@ -3676,6 +3707,10 @@ impl App {
         storage.set_string("np_layout", self.np_layout.to_string());
         storage.set_string("home_lyrics_width", self.lyrics_w.to_string());
         storage.set_string("lyrics_alignment", self.lyrics_alignment.to_string());
+        storage.set_string("related_title_px", self.related_title_px.to_string());
+        storage.set_string("related_comment_px", self.related_comment_px.to_string());
+        storage.set_string("queue_title_px", self.queue_title_px.to_string());
+        storage.set_string("queue_comment_px", self.queue_comment_px.to_string());
         // Background test runs leave the user's real "last song" alone unless asked, and
         // where long tracks were left.
         let test_run = std::env::var_os("YTM_BACKGROUND").is_some() && std::env::var_os("YTM_SAVE_SESSION").is_none();

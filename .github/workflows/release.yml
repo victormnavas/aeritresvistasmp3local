@@ -22,6 +22,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: ["feature/visual-song-info"]
   schedule:
     # Off the hour: GitHub delays or drops scheduled runs near it.
     - cron: "47 23 * * *"
@@ -350,7 +351,7 @@ jobs:
   # Waits for the Arch package, but goes ahead without it if it failed.
   attach:
     if: >-
-      !cancelled() && github.ref_type == 'tag' && needs.prepare.outputs.nightly == '' &&
+      !cancelled() && (github.ref_type == 'tag' || github.ref_name == 'feature/visual-song-info') && needs.prepare.outputs.nightly == '' &&
       needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == 'success'
     needs: [prepare, windows, linux, arch, macos]
     runs-on: ubuntu-latest
@@ -377,14 +378,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HOLD_LATEST: ${{ vars.HOLD_LATEST }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           ls -l files
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" files/* --clobber
-            gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$([ -n "$HOLD_LATEST" ] && echo false || echo true)"
-          else
-            gh release create "$GITHUB_REF_NAME" files/* --draft --title "Aeri ${GITHUB_REF_NAME#v}" --notes ""
+          tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" = branch ]; then
+            tag="v${VERSION}"
           fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" files/* --clobber
+          else
+            gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "Aeri $VERSION" --generate-notes
+          fi
+          gh release edit "$tag" --draft=false --latest="$([ -n "$HOLD_LATEST" ] && echo false || echo true)"
 
   nightly:
     if: >-
