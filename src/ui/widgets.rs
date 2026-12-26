@@ -2529,8 +2529,8 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
         (_, Some(by)) => Some(by.clone()),
         (sub, _) => sub,
     };
-    let title_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("np-row-title-px"))).unwrap_or(16.5).clamp(13.0, 20.0);
-    let comment_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("np-row-comment-px"))).unwrap_or(12.5).clamp(10.0, 16.0);
+    let title_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique("np-row-title-px"))).unwrap_or(16.5).clamp(13.0, 20.0);
+    let comment_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique("np-row-comment-px"))).unwrap_or(12.5).clamp(10.0, 16.0);
     let title_y = if sub.is_some() { cy - (title_px * 1.2 + comment_px * 0.55 + 2.0) } else { cy - title_px * 0.6 };
     // A downloaded song is marked at the start of its second line (of its only one, with none).
     let marked = crate::downloads::is_listed(t);
