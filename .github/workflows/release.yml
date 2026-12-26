@@ -378,6 +378,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HOLD_LATEST: ${{ vars.HOLD_LATEST }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           ls -l files
           tag="$GITHUB_REF_NAME"
