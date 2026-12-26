@@ -936,6 +936,22 @@ impl App {
                     *credits = found.map_or(SongCredits::Failed, SongCredits::Loaded);
                 }
             }
+            Resp::SongInfoAlbum { video_id, album_id, album: found } => {
+                if let Some(Dialog::SongInfo { track, album, .. }) = &mut self.dialog
+                    && track.id == video_id
+                    && track.album.as_ref().and_then(|a| a.id.as_deref()) == Some(album_id.as_str())
+                {
+                    *album = found.map_or(SongInfoAlbum::Failed, SongInfoAlbum::Loaded);
+                }
+            }
+            Resp::SongInfoArtist { video_id, artist_id, artist: found } => {
+                if let Some(Dialog::SongInfo { track, artist, .. }) = &mut self.dialog
+                    && track.id == video_id
+                    && track.first_artist_id() == Some(artist_id.as_str())
+                {
+                    *artist = found.map_or(SongInfoArtist::Failed, SongInfoArtist::Loaded);
+                }
+            }
             Resp::Collaboration(c) => {
                 if let Some(Dialog::Collaborate { id, info, busy, .. }) = &mut self.dialog
                     && *id == c.playlist_id
