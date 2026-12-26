@@ -2428,12 +2428,16 @@ pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _ce
     // The alignment is a listener preference shared by Home and Now Playing.
     let alignment = app.lyrics_alignment;
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Lyrics alignment").color(theme::text_dim()).size(12.0));
-        for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
-            if ui.selectable_label(alignment == value, label).clicked() {
-                app.lyrics_alignment = value;
-            }
-        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.menu_button("⋯", |ui| {
+                for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
+                    if ui.selectable_label(alignment == value, label).clicked() {
+                        app.lyrics_alignment = value;
+                        ui.close();
+                    }
+                }
+            });
+        });
     });
     let rect = Rect::from_min_max(pos2(rect.left(), rect.top() + 26.0), rect.max);
     // Lent out for the frame rather than cloned (the drawing needs `app` mutably).
