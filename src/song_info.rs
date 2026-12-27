@@ -189,7 +189,7 @@ fn plain_text(value: &str) -> String {
     let mut in_tag = false;
     for ch in value.chars() {
         match ch {
-            '<' => in_tag = true,
+            '<' => { in_tag = true; text.push(' '); },
             '>' => in_tag = false,
             _ if !in_tag => text.push(ch),
             _ => {}
@@ -351,6 +351,11 @@ mod tests {
             {"id":"accent","title":"Beyonce","score":99,"artist-credit":[{"name":"Beyonce"}]}
         ]});
         assert!(choose_recording(&value, "Beyoncé", "Beyoncé").is_some());
+    }
+
+    #[test]
+    fn lastfm_context_strips_html_and_read_more_link() {
+        assert_eq!(super::plain_text("<p>Track &amp; story</p><a>Read more on Last.fm</a>"), "Track & story");
     }
 
     #[test]
