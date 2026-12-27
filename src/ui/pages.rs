@@ -2245,6 +2245,10 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             let view = app.local_library_view;
             let mut visible_tracks = app.own_files.clone();
             let filter = app.local_library_filter.clone();
+            // Local metadata lives in LocalTrack, not the shared YouTube Music Track model.
+            // Build this index once so filtering stays linear even for large libraries.
+            let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
+                app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
             match view {
                 1 => {
                     let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
@@ -2268,11 +2272,11 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             }
             if let Some(value) = filter.as_deref() {
                 match view {
-                    3 => visible_tracks.retain(|track| track.artist.as_deref() == Some(value)),
-                    4 => visible_tracks.retain(|track| track.album.as_deref() == Some(value)),
-                    5 => visible_tracks.retain(|track| track.genres.iter().any(|genre| genre == value)),
-                    6 => visible_tracks.retain(|track| track.year.is_some_and(|year| year.to_string() == value)),
-                    7 => visible_tracks.retain(|track| track.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
+                    3 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value))),
+                    4 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value))),
+                    5 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value))),
+                    6 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value))),
+                    7 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value))),
                     _ => {}
                 }
             }
