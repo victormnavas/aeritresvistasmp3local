@@ -667,7 +667,8 @@ impl App {
                 } else {
                     SongInfoMetadata::None
                 };
-                self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, metadata, tab: SongInfoTab::Song });
+                let ai_configured = crate::vault::get("gemini_api_key", &crate::data_dir()).is_some();
+                self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, metadata, ai: super::SongInfoAi::Idle, ai_key: String::new(), ai_configured, tab: SongInfoTab::Song });
             }
             Action::Description(title, text) => self.dialog = Some(Dialog::Description { title, text }),
             Action::PreviewAlbumCover(thumbs) => self.dialog = Some(Dialog::AlbumCover(super::dialogs::AlbumCover::new(thumbs))),
