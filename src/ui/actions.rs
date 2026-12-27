@@ -45,7 +45,10 @@ fn inspect_local_file(path: std::path::PathBuf) -> Option<(Track, crate::local_l
     let genres = tag.and_then(|tag| tag.genre()).map(|value| {
         value.split([';', '/']).map(str::trim).filter(|part| !part.is_empty()).map(str::to_owned).collect()
     }).unwrap_or_default();
-    let year = tag.and_then(|tag| tag.year()).and_then(|year| i32::try_from(year).ok());
+    let year = tag
+        .and_then(|tag| tag.get_string(ItemKey::Year).or_else(|| tag.get_string(ItemKey::RecordingDate)))
+        .and_then(|value| value.get(..4))
+        .and_then(|year| year.parse::<i32>().ok());
     let track_number = tag.and_then(|tag| tag.track());
     let disc_number = tag.and_then(|tag| tag.disk());
     let duration = looked.duration.map(|duration| duration.as_secs().min(u64::from(u32::MAX)) as u32);
@@ -130,7 +133,7 @@ impl App {
         let result = self.local_imported.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
+            let tracks: Vec<(Track, crate::local_library::LocalTrack)> = paths.into_iter().filter_map(inspect_local_file).collect();
             let mut pending = result.lock().unwrap();
             let mut merged = pending.take().unwrap_or_default();
             merged.extend(tracks);
