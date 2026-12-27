@@ -14,7 +14,7 @@ use crate::ytm::{HomePage, Scope};
 use crate::remote::{Cmd, RepeatMode};
 
 use super::dialogs::DownloadConfirmation;
-use super::{Action, App, Dialog, HomeState, LibTab, Page, PlayingAs, Repeat, Sleep, SongCredits, SongInfoAlbum, SongInfoArtist, SongInfoMetadata, SongInfoAi, dev_var};
+use super::{Action, App, Dialog, HomeState, LibTab, Page, PlayingAs, Repeat, Sleep, SongCredits, SongInfoAlbum, SongInfoArtist, SongInfoMetadata, dev_var};
 
 impl App {
     pub(super) fn pump(&mut self, ctx: &egui::Context, now: f64) {
@@ -959,16 +959,6 @@ impl App {
                     *metadata = match found {
                         Ok(found) => SongInfoMetadata::Loaded(found),
                         Err(_) => SongInfoMetadata::Failed,
-                    };
-                }
-            }
-            Resp::SongInfoAi { video_id, result } => {
-                if let Some(Dialog::SongInfo { track, ai, .. }) = &mut self.dialog
-                    && track.id == video_id
-                {
-                    *ai = match result {
-                        Ok(text) => SongInfoAi::Loaded(text),
-                        Err(error) => SongInfoAi::Failed(error),
                     };
                 }
             }

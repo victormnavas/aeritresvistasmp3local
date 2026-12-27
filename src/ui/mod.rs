@@ -430,7 +430,7 @@ enum Dialog {
     /// before turning collaboration off (that removes the collaborators).
     Collaborate { id: String, info: Option<crate::ytm::Collaboration>, busy: bool, confirm_off: bool },
     /// A song's details, plus album and artist pages loaded only after Song info is opened.
-    SongInfo { track: Track, credits: SongCredits, album: SongInfoAlbum, artist: SongInfoArtist, metadata: SongInfoMetadata, ai: SongInfoAi, ai_key: String, ai_configured: bool, tab: SongInfoTab },
+    SongInfo { track: Track, credits: SongCredits, album: SongInfoAlbum, artist: SongInfoArtist, metadata: SongInfoMetadata, tab: SongInfoTab },
     /// An album's or playlist's description, in full under its `title`.
     Description { title: String, text: String },
     /// Manual lyrics search and local file import for a track.
@@ -460,13 +460,6 @@ enum SongInfoMetadata {
     Loading,
     Loaded(Option<Arc<crate::song_info::SongMetadata>>),
     Failed,
-}
-
-enum SongInfoAi {
-    Idle,
-    Loading,
-    Loaded(String),
-    Failed(String),
 }
 
 enum SongInfoAlbum {

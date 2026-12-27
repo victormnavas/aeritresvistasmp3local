@@ -9,7 +9,7 @@ use crate::model::{Target, Track};
 use crate::theme;
 use crate::ytm::Duplicates;
 
-use super::{Action, App, Dialog, NewCover, Page, BackupPrompt, SongCredits, SongInfoAlbum, SongInfoArtist, SongInfoMetadata, SongInfoAi, SongInfoTab, notes, pages, widgets};
+use super::{Action, App, Dialog, NewCover, Page, BackupPrompt, SongCredits, SongInfoAlbum, SongInfoArtist, SongInfoMetadata, SongInfoTab, notes, pages, widgets};
 
 /// State for the manual lyrics search and local file import dialog.
 pub(super) struct ManualLyrics {
@@ -507,26 +507,19 @@ impl App {
                         done = add || skip || cancel;
                     }
                     Dialog::Collaborate { info, busy, confirm_off, .. } => done = self.collaborate_dialog(ui, info, busy, confirm_off, accent),
-                    Dialog::SongInfo { track, credits, album, artist, metadata, ai, ai_key, ai_configured, tab } => {
+                    Dialog::SongInfo { track, credits, album, artist, metadata, tab } => {
                         let audio = self.stream_info_for(&track.id);
-                        let mut ai_requested = false;
+                        let mut metadata_requested = false;
                         done = song_info_dialog(ui, SongInfoDialogData {
-                            track, credits, album, artist, metadata, ai, ai_key, ai_configured,
-                            ai_requested: &mut ai_requested, tab, audio: audio.as_ref(),
+                            track, credits, album, artist, metadata,
+                            metadata_requested: &mut metadata_requested, tab, audio: audio.as_ref(),
                         });
-                        if ai_requested {
-                            *ai = SongInfoAi::Loading;
-                            let context = match metadata {
-                                SongInfoMetadata::Loaded(Some(info)) => info.context_summary.as_deref()
-                                    .or(info.wikipedia_song_summary.as_deref()).map(str::to_owned),
-                                _ => None,
-                            };
-                            self.backend.request(Req::SongInfoAi {
+                        if metadata_requested {
+                            *metadata = SongInfoMetadata::Loading;
+                            self.backend.request(Req::SongInfoMetadata {
                                 video_id: track.id.clone(),
                                 title: track.title.clone(),
                                 artist: track.artist_line(),
-                                album: track.album.as_ref().map(|a| a.name.clone()),
-                                context,
                             });
                         }
                     }
@@ -1020,16 +1013,13 @@ struct SongInfoDialogData<'a> {
     album: &'a SongInfoAlbum,
     artist: &'a SongInfoArtist,
     metadata: &'a SongInfoMetadata,
-    ai: &'a SongInfoAi,
-    ai_key: &'a mut String,
-    ai_configured: &'a mut bool,
-    ai_requested: &'a mut bool,
+    metadata_requested: &'a mut bool,
     tab: &'a mut SongInfoTab,
     audio: Option<&'a crate::quality::StreamInfo>,
 }
 
 fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
-    let SongInfoDialogData { track, credits, album, artist, metadata, ai, ai_key, ai_configured, ai_requested, tab, audio } = data;
+    let SongInfoDialogData { track, credits, album, artist, metadata, metadata_requested, tab, audio } = data;
     ui.style_mut().interaction.selectable_labels = true;
     let line = |ui: &mut Ui, text: &str, font: egui::FontId, color: Color32| {
         ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(color)).wrap());
@@ -1130,40 +1120,33 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                     .corner_radius(egui::CornerRadius::same(10))
                     .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
-                        field_label(ui, "Análisis de esta canción con Gemini");
-                        if !*ai_configured {
-                            line(ui, "Guarda tu clave de Gemini para habilitar el análisis. La clave se almacena en el almacén seguro de Windows.", theme::regular(12.5), theme::text_dim());
-                            ui.add_space(8.0);
-                            ui.add(egui::TextEdit::singleline(ai_key).password(true).hint_text("Pega aquí tu API key de Gemini").desired_width(f32::INFINITY));
-                            if ui.button("Guardar clave").clicked() {
-                                let value = ai_key.trim().to_owned();
-                                if !value.is_empty() {
-                                    match crate::vault::set("gemini_api_key", &crate::data_dir(), value.as_bytes()) {
-                                        Ok(()) => { *ai_configured = true; ai_key.clear(); }
-                                        Err(error) => log::warn!("Gemini API key could not be saved: {error:#}"),
-                                    }
-                                }
+                        field_label(ui, "Información de esta canción");
+                        match metadata {
+                            SongInfoMetadata::None => {
+                                line(ui, "Consulta fuentes musicales y Wikipedia para encontrar información sobre este tema.", theme::regular(12.5), theme::text_dim());
+                                ui.add_space(8.0);
+                                if ui.button("Buscar información").clicked() { *metadata_requested = true; }
                             }
-                        } else {
-                            match ai {
-                                SongInfoAi::Idle => {
-                                    line(ui, "Gemini analizará el tema usando el título, el artista y el contexto publicado disponible. No se envían letras.", theme::regular(12.5), theme::text_dim());
-                                    if ui.button("Generar análisis con IA").clicked() { *ai_requested = true; }
-                                }
-                                SongInfoAi::Loading => {
-                                    ui.horizontal(|ui| { ui.spinner(); line(ui, "Preparando el análisis de la canción…", theme::regular(12.5), theme::text_dim()); });
-                                }
-                                SongInfoAi::Loaded(summary) => {
-                                    field_label(ui, "Análisis generado por IA");
-                                    line(ui, summary, theme::regular(13.0), theme::text());
-                                    ui.add_space(6.0);
-                                    line(ui, "La interpretación es generada por IA; puede contener errores y no equivale a una declaración confirmada del artista.", theme::regular(11.5), theme::text_dim());
-                                    if ui.small_button("Volver a generar").clicked() { *ai_requested = true; }
-                                }
-                                SongInfoAi::Failed(error) => {
-                                    line(ui, error, theme::regular(12.5), theme::text_dim());
-                                    if ui.button("Intentar de nuevo").clicked() { *ai_requested = true; }
-                                }
+                            SongInfoMetadata::Loading => {
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    line(ui, "Buscando en fuentes musicales y Wikipedia…", theme::regular(12.5), theme::text_dim());
+                                });
+                            }
+                            SongInfoMetadata::Failed => {
+                                line(ui, "No se pudo completar la búsqueda. Comprueba tu conexión e inténtalo de nuevo.", theme::regular(12.5), theme::text_dim());
+                                ui.add_space(8.0);
+                                if ui.button("Intentar de nuevo").clicked() { *metadata_requested = true; }
+                            }
+                            SongInfoMetadata::Loaded(None) => {
+                                line(ui, "No se encontró información fiable y coincidente para esta canción.", theme::regular(12.5), theme::text_dim());
+                                ui.add_space(8.0);
+                                if ui.button("Buscar otra vez").clicked() { *metadata_requested = true; }
+                            }
+                            SongInfoMetadata::Loaded(Some(_)) => {
+                                line(ui, "Se encontraron datos. Puedes consultar sus detalles y fuentes en la pestaña «Detalles».", theme::regular(12.5), theme::text_dim());
+                                ui.add_space(8.0);
+                                if ui.small_button("Actualizar búsqueda").clicked() { *metadata_requested = true; }
                             }
                         }
                     });
@@ -1198,7 +1181,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
             }
             SongInfoTab::Details => {
                 match metadata {
-                    SongInfoMetadata::None => line(ui, crate::tr!("song-info-no-catalogue"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoMetadata::None => line(ui, "Pulsa «Buscar información» en la pestaña Canción para consultar las fuentes disponibles.", theme::regular(13.0), theme::text_dim()),
                     SongInfoMetadata::Loading => {
                         ui.horizontal(|ui| {
                             ui.spinner();

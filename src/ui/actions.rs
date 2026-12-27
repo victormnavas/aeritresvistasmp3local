@@ -657,18 +657,8 @@ impl App {
                 } else {
                     SongInfoArtist::None
                 };
-                let metadata = if !is_upload && !t.artist_line().is_empty() {
-                    self.backend.request(Req::SongInfoMetadata {
-                        video_id: video_id.clone(),
-                        title: t.title.clone(),
-                        artist: t.artist_line(),
-                    });
-                    SongInfoMetadata::Loading
-                } else {
-                    SongInfoMetadata::None
-                };
-                let ai_configured = crate::vault::get("gemini_api_key", &crate::data_dir()).is_some();
-                self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, metadata, ai: super::SongInfoAi::Idle, ai_key: String::new(), ai_configured, tab: SongInfoTab::Song });
+                let metadata = SongInfoMetadata::None;
+                self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, metadata, tab: SongInfoTab::Song });
             }
             Action::Description(title, text) => self.dialog = Some(Dialog::Description { title, text }),
             Action::PreviewAlbumCover(thumbs) => self.dialog = Some(Dialog::AlbumCover(super::dialogs::AlbumCover::new(thumbs))),
