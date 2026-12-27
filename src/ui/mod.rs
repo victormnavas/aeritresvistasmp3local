@@ -456,7 +456,6 @@ enum SongInfoTab {
 }
 
 enum SongInfoMetadata {
-    None,
     Loading,
     Loaded(Option<Arc<crate::song_info::SongMetadata>>),
     Failed,
