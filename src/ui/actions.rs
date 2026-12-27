@@ -86,12 +86,28 @@ impl App {
                     }
                 }
             }
-            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
-            let mut pending = result.lock().unwrap();
-            let mut merged = pending.take().unwrap_or_default();
-            merged.extend(tracks);
-            *pending = Some(merged);
-            wake.request_repaint();
+            // Publish in small batches: a large collection becomes visible while the
+            // remaining files are still being inspected, rather than appearing all at once.
+            let mut batch = Vec::with_capacity(64);
+            for path in paths {
+                if let Some(track) = inspect_local_file(path) {
+                    batch.push(track);
+                }
+                if batch.len() == 64 {
+                    let mut pending = result.lock().unwrap();
+                    let mut merged = pending.take().unwrap_or_default();
+                    merged.append(&mut batch);
+                    *pending = Some(merged);
+                    wake.request_repaint();
+                }
+            }
+            if !batch.is_empty() {
+                let mut pending = result.lock().unwrap();
+                let mut merged = pending.take().unwrap_or_default();
+                merged.append(&mut batch);
+                *pending = Some(merged);
+                wake.request_repaint();
+            }
         });
     }
 
@@ -99,12 +115,26 @@ impl App {
         let result = self.local_imported.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
-            let mut pending = result.lock().unwrap();
-            let mut merged = pending.take().unwrap_or_default();
-            merged.extend(tracks);
-            *pending = Some(merged);
-            wake.request_repaint();
+            let mut batch = Vec::with_capacity(64);
+            for path in paths {
+                if let Some(track) = inspect_local_file(path) {
+                    batch.push(track);
+                }
+                if batch.len() == 64 {
+                    let mut pending = result.lock().unwrap();
+                    let mut merged = pending.take().unwrap_or_default();
+                    merged.append(&mut batch);
+                    *pending = Some(merged);
+                    wake.request_repaint();
+                }
+            }
+            if !batch.is_empty() {
+                let mut pending = result.lock().unwrap();
+                let mut merged = pending.take().unwrap_or_default();
+                merged.append(&mut batch);
+                *pending = Some(merged);
+                wake.request_repaint();
+            }
         });
     }
 
