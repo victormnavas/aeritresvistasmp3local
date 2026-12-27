@@ -346,8 +346,11 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
     let wide = content_wide(ui.ctx(), content);
     // Whether the title under the cover (or video) can show the quality pill beside the name.
     let title_badge = title_shows_badge(app, wide, video_mode);
-    let video_lyrics = video_mode && look.now_playing.video_lyrics && !app.no_lyrics() && wide;
-    let no_lyrics = app.no_lyrics() || (video_mode && !video_lyrics);
+    // Lyrics are a selectable right-hand panel beside video now; the legacy
+    // video_lyrics theme flag must not disable the tab or hide available lyrics.
+    // On narrow windows np_content stacks the same panel below the video.
+    let video_lyrics = video_mode && !app.no_lyrics();
+    let no_lyrics = app.no_lyrics();
     // In some themes full screen's header leaves until the pointer moves. It comes back at once, and for the keyboard too.
     let hide = look.now_playing.header_autohide && app.fullscreen;
     let moved_id = egui::Id::unique("np-pointer-moved");
