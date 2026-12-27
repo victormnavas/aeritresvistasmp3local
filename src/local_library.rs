@@ -552,6 +552,74 @@ impl LocalLibrary {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// Rename a local playlist without changing its entries or their source identity.
+    pub fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() { bail!("playlist name cannot be empty"); }
+        let changed = self.db.execute(
+            "UPDATE local_playlists SET name=?1,updated_at_ms=?2 WHERE id=?3",
+            params![name, crate::unix_ms() as i64, playlist_id],
+        )?;
+        if changed == 0 { bail!("playlist not found"); }
+        Ok(())
+    }
+
+    /// Delete a playlist and its rows; referenced audio files are untouched.
+    pub fn delete_playlist(&self, playlist_id: &str) -> Result<()> {
+        let changed = self.db.execute("DELETE FROM local_playlists WHERE id=?1", [playlist_id])?;
+        if changed == 0 { bail!("playlist not found"); }
+        Ok(())
+    }
+
+    /// Remove one playlist row and compact the remaining positions.
+    pub fn remove_playlist_entry(&mut self, playlist_id: &str, position: u32) -> Result<()> {
+        let tx = self.db.transaction()?;
+        let changed = tx.execute(
+            "DELETE FROM local_playlist_items WHERE playlist_id=?1 AND position=?2",
+            params![playlist_id, position],
+        )?;
+        if changed == 0 { bail!("playlist entry not found"); }
+        let mut stmt = tx.prepare("SELECT source,track_id FROM local_playlist_items WHERE playlist_id=?1 ORDER BY position")?;
+        let rows = stmt.query_map([playlist_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let entries = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(stmt);
+        tx.execute("DELETE FROM local_playlist_items WHERE playlist_id=?1", [playlist_id])?;
+        for (index, (source, track_id)) in entries.iter().enumerate() {
+            tx.execute("INSERT INTO local_playlist_items(playlist_id,position,source,track_id) VALUES(?1,?2,?3,?4)",
+                params![playlist_id, index as i64, source, track_id])?;
+        }
+        tx.execute("UPDATE local_playlists SET updated_at_ms=?1 WHERE id=?2",
+            params![crate::unix_ms() as i64, playlist_id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Move a playlist row while preserving each entry's local/YouTube Music source.
+    pub fn move_playlist_entry(&mut self, playlist_id: &str, from: u32, to: u32) -> Result<()> {
+        let tx = self.db.transaction()?;
+        let mut stmt = tx.prepare("SELECT source,track_id FROM local_playlist_items WHERE playlist_id=?1 ORDER BY position")?;
+        let rows = stmt.query_map([playlist_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut entries = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(stmt);
+        if from as usize >= entries.len() || to as usize >= entries.len() { bail!("playlist position is out of range"); }
+        let entry = entries.remove(from as usize);
+        entries.insert(to as usize, entry);
+        tx.execute("DELETE FROM local_playlist_items WHERE playlist_id=?1", [playlist_id])?;
+        for (index, (source, track_id)) in entries.iter().enumerate() {
+            tx.execute("INSERT INTO local_playlist_items(playlist_id,position,source,track_id) VALUES(?1,?2,?3,?4)",
+                params![playlist_id, index as i64, source, track_id])?;
+        }
+        tx.execute("UPDATE local_playlists SET updated_at_ms=?1 WHERE id=?2",
+            params![crate::unix_ms() as i64, playlist_id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Files whose paths are no longer available; catalog rows are retained for recovery.
+    pub fn missing_tracks(&self) -> Result<Vec<LocalTrack>> {
+        Ok(self.tracks()?.into_iter().filter(|track| !track.path.is_file()).collect())
+    }
+
     pub fn set_favorite(&self, track_id: &str, favorite: bool) -> Result<()> {
         self.db.execute("UPDATE local_tracks SET favorite=?1 WHERE id=?2", params![favorite, track_id])?;
         Ok(())
@@ -733,6 +801,43 @@ mod tests {
         assert_eq!(entries[0].source, PlaylistSource::Local);
         assert_eq!(entries[1].source, PlaylistSource::YouTubeMusic);
         assert_eq!(entries[1].track_id, "youtube-id");
+        drop(library);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn playlist_editing_preserves_source_and_compacts_positions() {
+        let dir = temp_dir();
+        let mut library = LocalLibrary::open(&dir).unwrap();
+        library.upsert_track(&track(&dir, "local:a", "A")).unwrap();
+        library.upsert_track(&track(&dir, "local:b", "B")).unwrap();
+        let playlist = library.create_playlist("Mix", true).unwrap();
+        library.add_playlist_entry(&playlist.id, PlaylistSource::Local, "local:a").unwrap();
+        library.add_playlist_entry(&playlist.id, PlaylistSource::YouTubeMusic, "yt:b").unwrap();
+        library.add_playlist_entry(&playlist.id, PlaylistSource::Local, "local:b").unwrap();
+        library.move_playlist_entry(&playlist.id, 2, 0).unwrap();
+        let moved = library.playlist_entries(&playlist.id).unwrap();
+        assert_eq!(moved.iter().map(|e| e.track_id.as_str()).collect::<Vec<_>>(), vec!["local:b", "local:a", "yt:b"]);
+        assert_eq!(moved[2].source, PlaylistSource::YouTubeMusic);
+        library.remove_playlist_entry(&playlist.id, 1).unwrap();
+        let remaining = library.playlist_entries(&playlist.id).unwrap();
+        assert_eq!(remaining.iter().map(|e| e.position).collect::<Vec<_>>(), vec![0, 1]);
+        assert_eq!(remaining[1].source, PlaylistSource::YouTubeMusic);
+        library.rename_playlist(&playlist.id, "Renamed").unwrap();
+        assert_eq!(library.playlists().unwrap()[0].name, "Renamed");
+        library.delete_playlist(&playlist.id).unwrap();
+        assert!(library.playlists().unwrap().is_empty());
+        drop(library);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn missing_tracks_are_reported_without_removing_catalog_rows() {
+        let dir = temp_dir();
+        let mut library = LocalLibrary::open(&dir).unwrap();
+        library.upsert_track(&track(&dir, "local:missing", "Missing")).unwrap();
+        assert_eq!(library.missing_tracks().unwrap().len(), 1);
+        assert_eq!(library.tracks().unwrap().len(), 1);
         drop(library);
         std::fs::remove_dir_all(dir).unwrap();
     }
