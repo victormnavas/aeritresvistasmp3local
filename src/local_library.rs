@@ -340,7 +340,7 @@ impl LocalLibrary {
              FROM local_tracks t JOIN local_track_genres tg ON tg.track_id=t.id
              JOIN local_genres g ON g.id=tg.genre_id WHERE g.normalized=?1
              ORDER BY t.title COLLATE NOCASE",
-            &normalized,
+            [normalized.as_str()],
         )
     }
 
@@ -362,7 +362,7 @@ impl LocalLibrary {
              bitrate_kbps,sample_rate,bit_depth,channels,added_at_ms,last_played_ms,
              play_count,rating,favorite FROM local_tracks WHERE year=?1
              ORDER BY album COLLATE NOCASE,disc_number,track_number,title COLLATE NOCASE",
-            &year,
+            [year],
         )
     }
 
