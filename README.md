@@ -2,17 +2,17 @@
   <img src="assets/icon/icon.png" alt="Aeri app icon" width="104">
   <h1>Aeri — edición extendida</h1>
   <p><strong>YouTube Music y tu colección musical local, en una sola experiencia de escritorio.</strong></p>
-  <p>Fork de Aeri (basado en ytm-rs), desarrollado en Rust. Conserva la base ligera y nativa del proyecto original e incorpora una experiencia Now Playing de tres columnas y una biblioteca independiente para archivos propios.</p>
+  <p>Fork independiente de <a href="https://github.com/grapedjuice/ytm-rs">Aeri / ytm-rs</a>, desarrollado en Rust. Mantiene el enfoque nativo y ligero del proyecto base y añade mejoras propias: Now Playing en tres columnas, biblioteca «Archivos propios», letras para música local e información musical ampliada.</p>
   <p>
-    <img src="https://img.shields.io/badge/build-0.5.0%20%7C%20Windows%20x64-7357f6?style=flat-square" alt="Verified Windows x64 build">
-    <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions"><img src="https://img.shields.io/badge/CI-Windows%20x64-2f855a?style=flat-square" alt="Windows x64 CI"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0"></a>
-    <img src="https://img.shields.io/badge/platform-Windows%20x64-2f855a?style=flat-square" alt="Windows x64">
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/versi%C3%B3n-0.5.2-7357f6?style=flat-square" alt="Aeri 0.5.2"></a>
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2f855a?style=flat-square" alt="GitHub Actions"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-blue?style=flat-square" alt="GPL-3.0"></a>
+    <img src="https://img.shields.io/badge/plataformas-Windows%20%7C%20macOS%20%7C%20Linux-2f855a?style=flat-square" alt="Windows, macOS and Linux">
   </p>
   <p>
-    <a href="https://github.com/victormnavas/aeritresvistasmp3local/actions/runs/51501311020">Compilación Windows x64</a> ·
-    <a href="#diferencias-de-este-fork">Qué aporta este fork</a> ·
-    <a href="#captura-destacada">Vista de tres columnas</a> ·
+    <a href="https://github.com/victormnavas/aeritresvistasmp3local/releases/tag/v0.5.2">⬇ Descargar Aeri 0.5.2</a> ·
+    <a href="#diferencias-de-este-fork">Mejoras de este fork</a> ·
+    <a href="#screenshots">Galería de imágenes</a> ·
     <a href="#installation">Instalación</a> ·
     <a href="#building-from-source">Compilar</a>
   </p>
@@ -23,26 +23,34 @@
   <img src="docs/readme/aeri-three-column-fork.svg" alt="Recreación ilustrativa de Aeri en tres columnas: carátula y controles a la izquierda, letras al centro y cola a la derecha" width="100%">
 </p>
 
-<p align="center"><sub>Imagen de presentación creada para este fork. Es una recreación visual ilustrativa de la distribución y no una captura literal de una sesión de la aplicación.</sub></p>
+<p align="center"><sub>Recreación ilustrativa de la distribución; no es una captura literal de la aplicación.</sub></p>
 
-## En desarrollo: información musical ampliada
+<p align="center">
+  <img src="docs/readme/aeri-fork-overview.svg" alt="Infografía de las mejoras de este fork: Now Playing flexible, biblioteca local e información musical ampliada" width="100%">
+</p>
 
-Estoy trabajando en una nueva experiencia de información musical para que Aeri ofrezca más contexto sobre lo que escuchas. La implementación contempla:
+<p align="center"><sub>Resumen visual de las funciones propias de esta edición. La infografía es conceptual; las capturas reales de la aplicación se muestran en la galería.</sub></p>
 
-- **Información de canciones:** datos y detalles de la pista, con una presentación visual más completa.
-- **Información de álbumes:** portada, lanzamiento, género, sello discográfico, duración, lista de canciones, productores y créditos cuando esos datos estén disponibles.
-- **Información de artistas:** biografía, trayectoria, integrantes, estilos musicales, discografía y otros datos relevantes cuando existan fuentes fiables.
-- **Acceso bajo demanda:** estas consultas se realizan cuando el usuario abre la sección de información; no se buscan datos adicionales automáticamente al reproducir música.
-- **Mejoras continuas:** la presentación, la cobertura de datos y la experiencia de consulta seguirán evolucionando en próximas actualizaciones.
+## Novedades destacadas — Aeri 0.5.2
 
-Esta funcionalidad está en desarrollo y se irá perfeccionando progresivamente. La disponibilidad de cada dato dependerá de las fuentes consultadas; Aeri no debe presentar información no verificada como si fuera cierta.
+**Song info: información musical ampliada y presentación visual renovada.**
+
+- **Consulta automática al abrir:** al entrar en Song info comienza la búsqueda de información; ya no hace falta pulsar un botón de búsqueda.
+- **Información de álbum:** portada, título, artista, año y fecha de lanzamiento, sello discográfico, género, número de pistas, duración total, contexto, productores, créditos y lista de canciones, siempre que las fuentes dispongan de esos datos.
+- **Texto ajustable:** control deslizante para adaptar el tamaño de lectura entre el 100 % y el 170 % (125 % como valor inicial).
+- **Consulta bajo demanda:** no se realizan búsquedas de biografías, créditos o contexto durante la reproducción normal. La consulta ocurre cuando el usuario abre Song info.
+- **Reintento cuando hace falta:** si la consulta no obtiene resultados, la sección permite volver a intentarlo.
+
+La información disponible depende de las fuentes consultadas. Los datos que no puedan verificarse o no estén disponibles no deben darse por garantizados.
 
 ## Diferencias de este fork
 
 Este repositorio parte de <a href="https://github.com/grapedjuice/ytm-rs">Aeri / ytm-rs</a> y mantiene su reproductor nativo, su arquitectura Rust y las funciones heredadas del proyecto original. Las siguientes son las mejoras específicas desarrolladas en este fork:
 
 - **Now Playing en tres columnas:** carátula y controles a la izquierda, letras en el centro y cola de reproducción a la derecha. La distribución es seleccionable; también se conserva una segunda disposición alternativa.
+- **Panel lateral de letras en vídeo:** cuando el vídeo en reproducción tiene letras disponibles, se muestran en el panel lateral junto al vídeo. En ventanas estrechas el panel se adapta y pasa debajo del reproductor.
 - **Biblioteca «Archivos propios»:** importa archivos y carpetas musicales locales, los identifica por sus metadatos y permite reproducirlos desde una sección claramente separada del catálogo de YouTube Music.
+- **Song info renovado (v0.5.2):** información musical y de álbum consultada al abrir la sección, diseño visual más claro y tamaño del texto ajustable.
 - **Búsqueda de letras para música local:** consulta proveedores de letras usando el título y el artista del archivo. Si el álbum no coincide, realiza un intento alternativo sin ese dato. La ruta local del archivo no se utiliza como identificador de búsqueda.
 - **Letras dentro del MP3:** cuando encuentra letras utilizables, Aeri las guarda en el propio MP3 mediante metadatos ID3v2 (USLT), en formato de texto LRC cuando hay marcas de tiempo. Al reproducirlo de nuevo, lee primero las letras incrustadas, incluso sin conexión.
 - **Conservación del archivo:** la escritura modifica el campo de letras y verifica el resultado; no vuelve a codificar el audio. Se preservan los demás metadatos existentes.
@@ -58,7 +66,9 @@ Este repositorio parte de <a href="https://github.com/grapedjuice/ytm-rs">Aeri /
 
 ## Captura destacada
 
-La vista de tres columnas es el elemento central de esta edición: permite consultar la carátula y los controles, seguir las letras y revisar la cola sin cambiar de pestaña. La biblioteca local completa el flujo para quienes también escuchan su propia colección musical.
+La vista de tres columnas es uno de los elementos centrales de esta edición: permite consultar la carátula y los controles, seguir las letras y revisar la cola en una misma pantalla. La biblioteca local y Song info amplían la experiencia para quienes escuchan tanto música en línea como su propia colección.
+
+> **Importante:** las imágenes conceptuales se identifican como tales. Las capturas de la galería proceden de los recursos gráficos existentes del proyecto; no se presentan como pruebas visuales de funciones que no hayan sido capturadas.
 
 ## Why Aeri
 
@@ -134,12 +144,51 @@ Most YouTube Music desktop apps are the website running in a hidden browser. Aer
 ## Screenshots
 
 <p align="center">
-  <img src="docs/readme/v3/themes-grid.webp" alt="Nine themes in Now playing: Aeri, Apple Music, Material 3, Spicy, Spinning Record, reCover, Apple Music Refine, Burn and Expressive, each with synced lyrics" width="100%">
+  <img src="docs/readme/v3/hero.webp" alt="Vista general de Aeri" width="100%">
 </p>
 
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/readme/home.jpg" alt="Pantalla principal de Aeri" width="100%">
+      <sub>Inicio y recomendaciones</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/readme/search.jpg" alt="Búsqueda musical de Aeri" width="100%">
+      <sub>Búsqueda y descubrimiento</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/readme/artist.jpg" alt="Página de artista en Aeri" width="100%">
+      <sub>Página de artista</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/readme/listen-together.jpg" alt="Función Listen together de Aeri" width="100%">
+      <sub>Escucha compartida</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/readme/settings-themes.jpg" alt="Configuración de temas de Aeri" width="100%">
+      <sub>Personalización y temas</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/readme/spotify-transfer.jpg" alt="Transferencia de listas desde Spotify" width="100%">
+      <sub>Transferencia de listas</sub>
+    </td>
+  </tr>
+</table>
+
 <p align="center">
-  <img src="docs/readme/v3/features.webp" alt="Light mode on the Home page, Listen together, comments, the Up next queue, the song menu with the sleep timer, the 10-band equalizer, the mini player, and the Discord Rich Presence preview" width="100%">
+  <img src="docs/readme/v3/themes-grid.webp" alt="Galería de temas de Aeri con letras sincronizadas" width="100%">
 </p>
+<p align="center"><sub>Distintos estilos visuales y experiencias de Now Playing.</sub></p>
+
+<p align="center">
+  <img src="docs/readme/v3/features.webp" alt="Funciones de Aeri: inicio, escucha compartida, cola, ecualizador, mini reproductor y Discord Rich Presence" width="100%">
+</p>
+<p align="center"><sub>Funciones adicionales del reproductor y del escritorio.</sub></p>
 
 ## Theme marketplace
 
@@ -152,7 +201,9 @@ Community themes live on [themes.aerimusic.app](https://themes.aerimusic.app), w
 
 ## Installation
 
-The verified Windows x64 preview build for this fork is available from [GitHub Actions](https://github.com/victormnavas/aeritresvistasmp3local/actions/runs/51501311020). A dedicated GitHub Release for this fork has not yet been published; the original upstream project maintains separate releases. Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
+**Descarga oficial de este fork:** [Aeri 0.5.2 — GitHub Releases](https://github.com/victormnavas/aeritresvistasmp3local/releases/tag/v0.5.2). Esta página corresponde al fork de Victor Navas, no a los releases del repositorio original. Los instaladores y paquetes portables aparecen allí cuando termina el flujo de compilación y publicación de GitHub Actions. También puedes consultar el [estado de las compilaciones](https://github.com/victormnavas/aeritresvistasmp3local/actions).
+
+Una vez instalado, Aeri mantiene la actualización automática en segundo plano; puedes desactivarla o cambiar al canal Nightly en **Settings › About › Updates**.
 
 File names below start with `aeri`. Each file is also there under the app's old name, starting with `ytm-rs`, so that older versions can update; the two are the same. Releases from before the rename have only the old names.
 
