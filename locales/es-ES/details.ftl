@@ -59,3 +59,14 @@ song-info-genres = Géneros
 song-info-version = Versión / aclaración
 song-info-contributors = Créditos adicionales
 song-info-source = Consultar fuente: MusicBrainz
+
+song-info-role-composer = Composición
+song-info-role-lyricist = Letra
+song-info-role-writer = Autoría
+song-info-role-producer = Producción
+song-info-role-performer = Interpretación
+song-info-role-arranger = Arreglos
+song-info-role-engineer = Ingeniería de audio
+song-info-role-mixing = Mezcla
+song-info-role-mastering = Masterización
+song-info-role-remixer = Remezcla
