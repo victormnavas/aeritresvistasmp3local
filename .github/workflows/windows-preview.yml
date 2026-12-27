@@ -45,11 +45,13 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Read app version
+        id: version
         shell: bash
         run: |
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "YTM_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -90,7 +92,7 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: aeri-windows-${{ matrix.name }}-${{ env.VERSION }}
+          name: aeri-windows-${{ matrix.name }}-${{ steps.version.outputs.version }}
           path: |
             installer/Output/aeri-setup-${{ env.VERSION }}${{ matrix.suffix }}.exe
             installer/Output/aeri-portable-${{ env.VERSION }}${{ matrix.suffix }}.zip
