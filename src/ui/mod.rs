@@ -708,6 +708,8 @@ pub struct App {
     downloads: Option<Vec<Track>>,
     /// Files imported into the independent local music library.
     own_files: Vec<Track>,
+    /// Durable SQLite index for local files; the legacy settings snapshot remains a fallback.
+    local_catalog: Option<crate::local_library::LocalLibrary>,
     /// Imported tracks being prepared on a worker thread.
     local_imported: Arc<std::sync::Mutex<Option<Vec<Track>>>>,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
@@ -1442,6 +1444,14 @@ impl App {
         };
         let hotkeys = hotkeys::State::new(backend.data_dir());
         let (pinned_a, pinned_b) = distinct_pins(pinned(get("pinned_a"), get("pinned_a_name")), pinned(get("pinned_b"), get("pinned_b_name")));
+        // Keep the old settings snapshot readable while the SQLite catalog becomes the durable index.
+        let local_catalog = match crate::local_library::LocalLibrary::open(backend.data_dir()) {
+            Ok(catalog) => Some(catalog),
+            Err(error) => {
+                log::warn!("could not open local music catalog: {error:#}");
+                None
+            }
+        };
         let mut app = Self {
             song_sound: song_sound::SongSound::load(backend.data_dir()),
             backend,
@@ -1532,6 +1542,7 @@ impl App {
             uploads: None,
             downloads: None,
             own_files: get("own_files").and_then(|j| serde_json::from_str::<Vec<Track>>(&j).ok()).unwrap_or_default().into_iter().filter(|track| track.id.strip_prefix("local:").is_some_and(|path| std::path::Path::new(path).is_file())).collect(),
+            local_catalog,
             local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
@@ -1867,6 +1878,24 @@ impl App {
         };
         app.queue.hide_explicit = hide_explicit;
         app.find.hide_explicit = hide_explicit;
+        // One-time, idempotent migration of still-existing files from the old JSON snapshot.
+        // Existing SQLite rows are never overwritten here, preserving genres and user ratings.
+        if let Some(catalog) = app.local_catalog.as_mut() {
+            match catalog.tracks() {
+                Ok(indexed) => {
+                    let known: HashSet<String> = indexed.into_iter().map(|track| track.id).collect();
+                    for track in &app.own_files {
+                        if !known.contains(&track.id)
+                            && let Some(local) = local_catalog_entry(track)
+                            && let Err(error) = catalog.upsert_track(&local)
+                        {
+                            log::warn!("could not migrate local track {}: {error:#}", track.id);
+                        }
+                    }
+                }
+                Err(error) => log::warn!("could not read local music catalog: {error:#}"),
+            }
+        }
         app.find.sorts = get("list_sorts").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
         app.request_liked(false);
         app.load_kept_downloaded();
@@ -2670,6 +2699,12 @@ impl eframe::App for App {
         let imported_local = self.local_imported.lock().unwrap().take();
         if let Some(tracks) = imported_local {
             for track in tracks {
+                if let Some(entry) = local_catalog_entry(&track)
+                    && let Some(catalog) = self.local_catalog.as_mut()
+                    && let Err(error) = catalog.upsert_track(&entry)
+                {
+                    log::warn!("could not index local track {}: {error:#}", track.id);
+                }
                 if !self.own_files.iter().any(|saved| saved.id == track.id) {
                     self.own_files.push(track);
                 }
@@ -3692,6 +3727,30 @@ impl App {
             storage.set_string(k, v.clone());
         }
     }
+}
+
+/// Convert the existing playback model to the independent catalog without changing
+/// playback identity or moving the original audio file.
+fn local_catalog_entry(track: &Track) -> Option<crate::local_library::LocalTrack> {
+    use std::time::UNIX_EPOCH;
+    let path = std::path::PathBuf::from(track.id.strip_prefix("local:")?);
+    let metadata = std::fs::metadata(&path).ok();
+    let modified_ns = metadata.as_ref()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos());
+    Some(crate::local_library::LocalTrack {
+        id: track.id.clone(),
+        path,
+        title: track.title.clone(),
+        artist: track.artists.first().map(|artist| artist.name.clone()),
+        album: track.album.as_ref().map(|album| album.name.clone()),
+        duration_seconds: track.duration.map(u64::from),
+        file_size: metadata.as_ref().map(|meta| meta.len()),
+        modified_ns,
+        format: track.id.rsplit('.').next().map(str::to_ascii_lowercase),
+        ..Default::default()
+    })
 }
 
 const SESSION_KEY: &str = "session";
