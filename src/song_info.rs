@@ -276,7 +276,7 @@ async fn wikipedia_summary(
         if !exact && !qualified { return None; }
         let extract = page["extract"].as_str()?.trim();
         if extract.is_empty() { return None; }
-        if !mention.is_empty() && !normalize(extract).contains(&mention) { return None; }
+        if !mention.is_empty() && !normalize(extract).contains(mention.as_str()) { return None; }
         let url = page["fullurl"].as_str()?.to_owned();
         Some((if exact { 0usize } else { 1usize }, WikipediaSummary {
             title: title.to_owned(),
