@@ -627,7 +627,17 @@ impl App {
                 } else {
                     SongInfoArtist::None
                 };
-                self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, tab: SongInfoTab::Song });
+                let metadata = if !is_upload && !t.artist_line().is_empty() {
+                    self.backend.request(Req::SongInfoMetadata {
+                        video_id: video_id.clone(),
+                        title: t.title.clone(),
+                        artist: t.artist_line(),
+                    });
+                    SongInfoMetadata::Loading
+                } else {
+                    SongInfoMetadata::None
+                };
+                self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, metadata, tab: SongInfoTab::Song });
             }
             Action::Description(title, text) => self.dialog = Some(Dialog::Description { title, text }),
             Action::PreviewAlbumCover(thumbs) => self.dialog = Some(Dialog::AlbumCover(super::dialogs::AlbumCover::new(thumbs))),
