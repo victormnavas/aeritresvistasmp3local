@@ -1399,17 +1399,16 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                             field_label(ui, crate::tr!("ui-description"));
                             line(ui, description, theme::regular(13.0), theme::text_dim());
                         }
-                        if let SongInfoMetadata::Loaded(Some(metadata)) = metadata {
-                            if info.description.as_deref().is_none_or(str::is_empty) {
-                                if let Some(summary) = &metadata.wikipedia_artist_summary {
-                                    ui.add_space(12.0);
-                                    field_label(ui, "Biografía · Wikipedia");
-                                    line(ui, summary, theme::regular(13.0), theme::text_dim());
-                                    if let Some(url) = &metadata.wikipedia_artist_url {
-                                        ui.add_space(4.0);
-                                        ui.hyperlink_to("Leer artículo en Wikipedia", url);
-                                    }
-                                }
+                        if let SongInfoMetadata::Loaded(Some(metadata)) = metadata
+                            && info.description.as_deref().is_none_or(str::is_empty)
+                            && let Some(summary) = &metadata.wikipedia_artist_summary
+                        {
+                            ui.add_space(12.0);
+                            field_label(ui, "Biografía · Wikipedia");
+                            line(ui, summary, theme::regular(13.0), theme::text_dim());
+                            if let Some(url) = &metadata.wikipedia_artist_url {
+                                ui.add_space(4.0);
+                                ui.hyperlink_to("Leer artículo en Wikipedia", url);
                             }
                         }
                         if !info.top.is_empty() {
