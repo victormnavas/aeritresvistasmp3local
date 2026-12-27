@@ -101,7 +101,8 @@ fn choose_recording<'a>(value: &'a Value, title: &str, artist: &str) -> Option<&
 
 fn push_credit(out: &mut Vec<SongMetadataCredit>, role: &str, name: Option<&str>) {
     let Some(name) = name.map(str::trim).filter(|s| !s.is_empty()) else { return };
-    let role = match role.to_ascii_lowercase().as_str() {
+    let role_lower = role.to_ascii_lowercase();
+    let role = match role_lower.as_str() {
         "composer" => "Composer",
         "lyricist" => "Lyricist",
         "writer" => "Writer",
@@ -113,9 +114,9 @@ fn push_credit(out: &mut Vec<SongMetadataCredit>, role: &str, name: Option<&str>
         "mastering" => "Mastering",
         "remixer" => "Remixer",
         other => other,
-    };
+    }.to_owned();
     if !out.iter().any(|credit| credit.role == role && credit.name.eq_ignore_ascii_case(name)) {
-        out.push(SongMetadataCredit { role: role.to_owned(), name: name.to_owned() });
+        out.push(SongMetadataCredit { role, name: name.to_owned() });
     }
 }
 
