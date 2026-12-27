@@ -25,7 +25,13 @@ pub struct SongMetadata {
     pub isrcs: Vec<String>,
     pub disambiguation: Option<String>,
     pub credits: Vec<SongMetadataCredit>,
-    pub source_url: String,
+    pub musicbrainz_url: Option<String>,
+    pub context_summary: Option<String>,
+    pub context_published: Option<String>,
+    pub lastfm_url: Option<String>,
+    pub community_tags: Vec<String>,
+    pub listeners: Option<u64>,
+    pub playcount: Option<u64>,
     work_id: Option<String>,
 }
 
@@ -161,8 +167,9 @@ fn parse_recording(value: &Value) -> Option<SongMetadata> {
         isrcs,
         disambiguation: value["disambiguation"].as_str().filter(|s| !s.is_empty()).map(str::to_owned),
         credits,
-        source_url: format!("https://musicbrainz.org/recording/{id}"),
+        musicbrainz_url: Some(format!("https://musicbrainz.org/recording/{id}")),
         work_id,
+        ..SongMetadata::default()
     })
 }
 
@@ -177,7 +184,53 @@ async fn get_json(url: &url::Url) -> anyhow::Result<Value> {
     Ok(response.json().await?)
 }
 
-/// Find catalogue data only when the user opens Song info. None means no safe match.
+fn plain_text(value: &str) -> String {
+    let mut text = String::with_capacity(value.len());
+    let mut in_tag = false;
+    for ch in value.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => text.push(ch),
+            _ => {}
+        }
+    }
+    let text = text.replace("&amp;", "&").replace("&quot;", "\"")
+        .replace("&#39;", "'").replace("&apos;", "'").replace("&lt;", "<")
+        .replace("&gt;", ">");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    text.strip_suffix("Read more on Last.fm").unwrap_or(&text).trim().to_owned()
+}
+
+fn numeric(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| value.as_str().and_then(|s| s.parse().ok()))
+}
+
+fn apply_lastfm(metadata: &mut SongMetadata, value: &Value) {
+    let summary = value["wiki"]["summary"].as_str().map(plain_text)
+        .filter(|summary| !summary.is_empty());
+    metadata.context_summary = summary;
+    metadata.context_published = value["wiki"]["published"].as_str()
+        .map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    metadata.lastfm_url = value["url"].as_str().map(str::to_owned);
+    metadata.listeners = numeric(&value["listeners"]);
+    metadata.playcount = numeric(&value["playcount"]);
+    metadata.community_tags = value["toptags"]["tag"].as_array().into_iter().flatten()
+        .filter_map(|tag| tag["name"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned))
+        .take(8).collect();
+    metadata.community_tags.sort_by_key(|tag| tag.to_lowercase());
+    metadata.community_tags.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+}
+
+fn has_information(metadata: &SongMetadata) -> bool {
+    metadata.musicbrainz_url.is_some()
+        || metadata.context_summary.is_some()
+        || !metadata.community_tags.is_empty()
+        || metadata.listeners.is_some()
+        || metadata.playcount.is_some()
+}
+
+/// Find catalogue and community context only when the user opens Song info.
 pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<SongMetadata>>> {
     if title.trim().is_empty() || artist.trim().is_empty() {
         return Ok(None);
@@ -192,7 +245,7 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
     }
 
     // MusicBrainz asks clients to keep requests below one per second. Hold this lock for
-    // both requests so opening several song cards cannot burst its public service.
+    // both catalogue requests so opening several song cards cannot burst its public service.
     let _api_turn = API_LOCK.lock().await;
     {
         let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -201,26 +254,33 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
             return Ok(found.as_ref().map(Arc::clone));
         }
     }
-    respect_rate_limit().await;
 
+    let mut parsed = None;
+    respect_rate_limit().await;
     let mut search = url::Url::parse("https://musicbrainz.org/ws/2/recording/")?;
     let query = format!("recording:\"{}\" AND artist:\"{}\"", title, artist);
     search.query_pairs_mut().append_pair("query", &query)
         .append_pair("fmt", "json").append_pair("limit", "5");
-    let results = get_json(&search).await?;
-    let Some(recording) = choose_recording(&results, title, artist) else {
-        remember(key, None);
-        return Ok(None);
-    };
-    let id = recording["id"].as_str().ok_or_else(|| anyhow::anyhow!("MusicBrainz result has no recording id"))?;
 
-    respect_rate_limit().await;
-    let mut detail = url::Url::parse(&format!("https://musicbrainz.org/ws/2/recording/{id}"))?;
-    detail.query_pairs_mut().append_pair("inc", "artists+releases+labels+artist-credits+recording-rels+work-rels+tags+isrcs")
-        .append_pair("fmt", "json");
-    let value = get_json(&detail).await?;
-    let mut parsed = parse_recording(&value);
-    if let Some(work_id) = parsed.as_ref().and_then(|metadata| metadata.work_id.clone()) {
+    match get_json(&search).await {
+        Ok(results) => {
+            if let Some(recording) = choose_recording(&results, title, artist) {
+                if let Some(id) = recording["id"].as_str() {
+                    respect_rate_limit().await;
+                    let mut detail = url::Url::parse(&format!("https://musicbrainz.org/ws/2/recording/{id}"))?;
+                    detail.query_pairs_mut().append_pair("inc", "artists+releases+labels+artist-credits+recording-rels+work-rels+tags+isrcs")
+                        .append_pair("fmt", "json");
+                    match get_json(&detail).await {
+                        Ok(value) => parsed = parse_recording(&value),
+                        Err(error) => log::debug!("MusicBrainz recording details unavailable: {error:#}"),
+                    }
+                }
+            }
+        }
+        Err(error) => log::debug!("MusicBrainz search unavailable: {error:#}"),
+    }
+
+    if let Some(work_id) = parsed.as_ref().and_then(|metadata: &SongMetadata| metadata.work_id.clone()) {
         respect_rate_limit().await;
         let mut work_url = url::Url::parse(&format!("https://musicbrainz.org/ws/2/work/{work_id}"))?;
         work_url.query_pairs_mut().append_pair("inc", "artist-rels").append_pair("fmt", "json");
@@ -238,7 +298,23 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
             Err(error) => log::debug!("MusicBrainz work credits unavailable: {error:#}"),
         }
     }
-    let found = parsed.map(Arc::new);
+
+    // Last.fm can contribute a short, community-written context note even when MusicBrainz
+    // has no sufficiently reliable recording match. It is optional at build time.
+    match crate::lastfm::track_info(crate::proxy::http(), artist, title).await {
+        Ok(Some(value)) => {
+            if parsed.is_none() {
+                parsed = Some(SongMetadata::default());
+            }
+            if let Some(metadata) = parsed.as_mut() {
+                apply_lastfm(metadata, &value);
+            }
+        }
+        Ok(None) => {}
+        Err(error) => log::debug!("Last.fm track context unavailable: {error:#}"),
+    }
+
+    let found = parsed.filter(has_information).map(Arc::new);
     remember(key, found.clone());
     Ok(found)
 }
@@ -295,6 +371,6 @@ mod tests {
         assert_eq!(metadata.label.as_deref(), Some("Example Records"));
         assert_eq!(metadata.genres, ["alternative", "indie rock"]);
         assert_eq!(metadata.credits.len(), 2);
-        assert_eq!(metadata.source_url, "https://musicbrainz.org/recording/abc123");
+        assert_eq!(metadata.musicbrainz_url.as_deref(), Some("https://musicbrainz.org/recording/abc123"));
     }
 }
