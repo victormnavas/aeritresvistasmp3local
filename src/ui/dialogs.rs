@@ -509,7 +509,9 @@ impl App {
                     Dialog::Collaborate { info, busy, confirm_off, .. } => done = self.collaborate_dialog(ui, info, busy, confirm_off, accent),
                     Dialog::SongInfo { track, credits, album, artist, metadata, tab } => {
                         let audio = self.stream_info_for(&track.id);
-                        done = song_info_dialog(ui, track, credits, album, artist, metadata, tab, audio.as_ref());
+                        done = song_info_dialog(ui, SongInfoDialogData {
+                            track, credits, album, artist, metadata, tab, audio: audio.as_ref(),
+                        });
                     }
                     Dialog::Description { text, .. } => done = description_dialog(ui, text),
                     Dialog::ThemeUpdates(asked) => done = self.theme_updates_dialog(ui, asked, accent),
@@ -995,16 +997,18 @@ fn lyrics_result_row(ui: &mut Ui, idx: usize, lyrics: &crate::lyrics::Lyrics) ->
 
 /// Song info keeps the approved artwork-led Aeri style and adds separate views for
 /// the song, its album, its artist and the actual audio stream.
-fn song_info_dialog(
-    ui: &mut Ui,
-    track: &Track,
-    credits: &SongCredits,
-    album: &SongInfoAlbum,
-    artist: &SongInfoArtist,
-    metadata: &SongInfoMetadata,
-    tab: &mut SongInfoTab,
-    audio: Option<&crate::quality::StreamInfo>,
-) -> bool {
+struct SongInfoDialogData<'a> {
+    track: &'a Track,
+    credits: &'a SongCredits,
+    album: &'a SongInfoAlbum,
+    artist: &'a SongInfoArtist,
+    metadata: &'a SongInfoMetadata,
+    tab: &'a mut SongInfoTab,
+    audio: Option<&'a crate::quality::StreamInfo>,
+}
+
+fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
+    let SongInfoDialogData { track, credits, album, artist, metadata, tab, audio } = data;
     ui.style_mut().interaction.selectable_labels = true;
     let line = |ui: &mut Ui, text: &str, font: egui::FontId, color: Color32| {
         ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(color)).wrap());
