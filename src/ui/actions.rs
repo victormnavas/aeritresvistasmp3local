@@ -657,7 +657,14 @@ impl App {
                 } else {
                     SongInfoArtist::None
                 };
-                let metadata = SongInfoMetadata::None;
+                // Fetch the public song context as soon as Song info is opened.
+                // This remains on-demand: playback itself never triggers these lookups.
+                let metadata = SongInfoMetadata::Loading;
+                self.backend.request(Req::SongInfoMetadata {
+                    video_id: video_id.clone(),
+                    title: t.title.clone(),
+                    artist: t.artist_line(),
+                });
                 self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, metadata, tab: SongInfoTab::Song });
             }
             Action::Description(title, text) => self.dialog = Some(Dialog::Description { title, text }),
