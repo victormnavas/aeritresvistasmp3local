@@ -301,7 +301,8 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
 
     // Last.fm can contribute a short, community-written context note even when MusicBrainz
     // has no sufficiently reliable recording match. It is optional at build time.
-    match crate::lastfm::track_info(crate::proxy::http(), artist, title).await {
+    let lastfm_http = crate::proxy::http();
+    match crate::lastfm::track_info(&lastfm_http, artist, title).await {
         Ok(Some(value)) => {
             if parsed.is_none() {
                 parsed = Some(SongMetadata::default());
