@@ -1023,7 +1023,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
     ui.style_mut().interaction.selectable_labels = true;
     // Keep the reader's preferred size for this session; the larger default makes
     // Song info comfortable to read without changing the rest of the application.
-    let scale_id = egui::Id::new("song-info-text-scale");
+    let scale_id = egui::Id::unique("song-info-text-scale");
     let mut text_scale = ui.ctx().data(|data| data.get_temp::<f32>(scale_id)).unwrap_or(1.25);
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Aa · Tamaño del texto").color(theme::text_dim()));
@@ -1137,11 +1137,6 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                     .show(ui, |ui| {
                         field(ui, "Información de esta canción");
                         match metadata {
-                            SongInfoMetadata::None => {
-                                line(ui, "Consulta fuentes musicales y Wikipedia para encontrar información sobre este tema.", theme::regular(12.5), theme::text_dim());
-                                ui.add_space(8.0);
-                                if ui.button("Buscar información").clicked() { *metadata_requested = true; }
-                            }
                             SongInfoMetadata::Loading => {
                                 ui.horizontal(|ui| {
                                     ui.spinner();
@@ -1192,7 +1187,6 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
             }
             SongInfoTab::Details => {
                 match metadata {
-                    SongInfoMetadata::None => line(ui, "Pulsa «Buscar información» en la pestaña Canción para consultar las fuentes disponibles.", theme::regular(13.0), theme::text_dim()),
                     SongInfoMetadata::Loading => {
                         ui.horizontal(|ui| {
                             ui.spinner();
