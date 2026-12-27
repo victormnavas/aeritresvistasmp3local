@@ -48,14 +48,17 @@ pub async fn analyze(
     }
     prompt.push_str("\n\nCierra con una nota breve indicando que la interpretación es generada por IA y puede contener errores.");
 
-    let endpoint = format!("https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent");
+    // Interactions is Google's recommended stateless API for new integrations.
+    // store=false keeps this one-shot song analysis out of server-side interaction history.
+    let endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     let response = http.post(endpoint)
         .header("x-goog-api-key", key.trim())
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .timeout(Duration::from_secs(45))
         .json(&serde_json::json!({
-            "contents": [{ "role": "user", "parts": [{ "text": prompt }] }],
-            "generationConfig": { "temperature": 0.35, "maxOutputTokens": 1100 }
+            "model": MODEL,
+            "input": prompt,
+            "store": false
         }))
         .send().await
         .map_err(|_| anyhow::anyhow!("No se pudo conectar con Gemini. Comprueba tu conexión e inténtalo de nuevo."))?;
@@ -72,8 +75,9 @@ pub async fn analyze(
     }
     let body: serde_json::Value = response.json().await
         .map_err(|_| anyhow::anyhow!("Gemini devolvió una respuesta que no se pudo leer."))?;
-    let text = body["candidates"][0]["content"]["parts"].as_array()
-        .into_iter().flatten()
+    let text = body["steps"].as_array().into_iter().flatten()
+        .filter(|step| step["type"].as_str() == Some("model_output"))
+        .flat_map(|step| step["content"].as_array().into_iter().flatten())
         .filter_map(|part| part["text"].as_str())
         .collect::<Vec<_>>().join("\n")
         .trim().to_owned();
