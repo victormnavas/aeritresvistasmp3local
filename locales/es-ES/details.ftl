@@ -58,7 +58,6 @@ song-info-language = Idioma
 song-info-genres = Géneros
 song-info-version = Versión / aclaración
 song-info-contributors = Créditos adicionales
-song-info-source = Consultar fuente: MusicBrainz
 
 song-info-role-composer = Composición
 song-info-role-lyricist = Letra
