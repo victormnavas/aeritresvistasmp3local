@@ -290,6 +290,65 @@ impl LocalLibrary {
         Ok(tracks)
     }
 
+    /// Favorite tracks, independent of the YouTube Music likes list.
+    pub fn favorites(&self) -> Result<Vec<LocalTrack>> {
+        self.tracks_by_query(
+            "SELECT id,path,title,artist,album,album_artist,composer,year,release_date,
+             track_number,disc_number,duration_seconds,file_size,modified_ns,format,
+             bitrate_kbps,sample_rate,bit_depth,channels,added_at_ms,last_played_ms,
+             play_count,rating,favorite FROM local_tracks WHERE favorite=1
+             ORDER BY title COLLATE NOCASE",
+            [],
+        )
+    }
+
+    /// Tracks most recently added to the local catalog.
+    pub fn recently_added(&self, limit: u32) -> Result<Vec<LocalTrack>> {
+        self.tracks_by_query(
+            "SELECT id,path,title,artist,album,album_artist,composer,year,release_date,
+             track_number,disc_number,duration_seconds,file_size,modified_ns,format,
+             bitrate_kbps,sample_rate,bit_depth,channels,added_at_ms,last_played_ms,
+             play_count,rating,favorite FROM local_tracks
+             ORDER BY added_at_ms DESC,title COLLATE NOCASE LIMIT ?1",
+            [limit],
+        )
+    }
+
+    /// Local listening history, newest play first.
+    pub fn history(&self, limit: u32) -> Result<Vec<LocalTrack>> {
+        self.tracks_by_query(
+            "SELECT id,path,title,artist,album,album_artist,composer,year,release_date,
+             track_number,disc_number,duration_seconds,file_size,modified_ns,format,
+             bitrate_kbps,sample_rate,bit_depth,channels,added_at_ms,last_played_ms,
+             play_count,rating,favorite FROM local_tracks WHERE last_played_ms IS NOT NULL
+             ORDER BY last_played_ms DESC LIMIT ?1",
+            [limit],
+        )
+    }
+
+    /// Distinct artists represented by local tracks and their track counts.
+    pub fn artists(&self) -> Result<Vec<(String, u64)>> {
+        let mut stmt = self.db.prepare(
+            "SELECT artist,count(*) FROM local_tracks
+             WHERE artist IS NOT NULL AND trim(artist)!=''
+             GROUP BY artist COLLATE NOCASE ORDER BY artist COLLATE NOCASE"
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// Distinct albums represented by local tracks and their track counts.
+    pub fn albums(&self) -> Result<Vec<(String, String, u64)>> {
+        let mut stmt = self.db.prepare(
+            "SELECT album,coalesce(album_artist,artist,''),count(*) FROM local_tracks
+             WHERE album IS NOT NULL AND trim(album)!=''
+             GROUP BY album COLLATE NOCASE,coalesce(album_artist,artist,'') COLLATE NOCASE
+             ORDER BY album COLLATE NOCASE"
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     /// Search only the local catalog. Online library results are never included.
     pub fn search(&self, query: &str) -> Result<Vec<LocalTrack>> {
         let query = query.trim();
@@ -635,6 +694,29 @@ mod tests {
         assert_eq!(library.genres().unwrap().len(), 2);
         assert_eq!(library.years().unwrap(), vec![YearCount { year: 1998, tracks: 1 }]);
         assert_eq!(std::fs::read(&audio).unwrap(), b"not changed");
+        drop(library);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn favorites_recent_history_artists_and_albums_are_queryable() {
+        let dir = temp_dir();
+        let mut library = LocalLibrary::open(&dir).unwrap();
+        let mut first = track(&dir, "local:first", "First");
+        first.favorite = true;
+        first.added_at_ms = Some(10);
+        first.last_played_ms = Some(30);
+        let mut second = track(&dir, "local:second", "Second");
+        second.added_at_ms = Some(20);
+        second.last_played_ms = Some(40);
+        library.upsert_track(&first).unwrap();
+        library.upsert_track(&second).unwrap();
+
+        assert_eq!(library.favorites().unwrap().iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["local:first"]);
+        assert_eq!(library.recently_added(1).unwrap()[0].id, "local:second");
+        assert_eq!(library.history(1).unwrap()[0].id, "local:second");
+        assert_eq!(library.artists().unwrap()[0].1, 2);
+        assert_eq!(library.albums().unwrap()[0].2, 2);
         drop(library);
         std::fs::remove_dir_all(dir).unwrap();
     }
