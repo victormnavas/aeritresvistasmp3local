@@ -115,8 +115,8 @@ fn parse_recording(value: &Value) -> Option<SongMetadata> {
     }
 
     let releases = value["releases"].as_array();
-    let release = releases.and_then(|items| items.iter().min_by_key(|item| {
-        item["date"].as_str().unwrap_or("9999")
+    let release = releases.and_then(|items| items.iter().min_by(|a, b| {
+        a["date"].as_str().unwrap_or("9999").cmp(b["date"].as_str().unwrap_or("9999"))
     }));
     let label = release.and_then(|item| item["label-info"].as_array())
         .and_then(|items| items.iter().find_map(|item| item["label"]["name"].as_str()))
@@ -188,7 +188,7 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
 
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let mut detail = url::Url::parse(&format!("https://musicbrainz.org/ws/2/recording/{id}"))?;
-    detail.query_pairs_mut().append_pair("inc", "artists+releases+artist-credits+recording-rels+work-rels+tags+isrcs")
+    detail.query_pairs_mut().append_pair("inc", "artists+releases+labels+artist-credits+recording-rels+work-rels+tags+isrcs")
         .append_pair("fmt", "json");
     let value = get_json(&detail).await?;
     let found = parse_recording(&value).map(Arc::new);
