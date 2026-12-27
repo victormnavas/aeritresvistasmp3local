@@ -41,8 +41,10 @@ pub struct SongMetadataCredit {
     pub name: String,
 }
 
-static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Option<Arc<SongMetadata>>)>>> =
-    LazyLock::new(Default::default);
+type CacheEntry = (Instant, Option<Arc<SongMetadata>>);
+type SongInfoCache = Mutex<HashMap<String, CacheEntry>>;
+
+static CACHE: LazyLock<SongInfoCache> = LazyLock::new(Default::default);
 static API_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static LAST_API_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -264,8 +266,9 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
 
     match get_json(&search).await {
         Ok(results) => {
-            if let Some(recording) = choose_recording(&results, title, artist) {
-                if let Some(id) = recording["id"].as_str() {
+            if let Some(recording) = choose_recording(&results, title, artist)
+                && let Some(id) = recording["id"].as_str()
+            {
                     respect_rate_limit().await;
                     let mut detail = url::Url::parse(&format!("https://musicbrainz.org/ws/2/recording/{id}"))?;
                     detail.query_pairs_mut().append_pair("inc", "artists+releases+labels+artist-credits+recording-rels+work-rels+tags+isrcs")
@@ -274,7 +277,6 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
                         Ok(value) => parsed = parse_recording(&value),
                         Err(error) => log::debug!("MusicBrainz recording details unavailable: {error:#}"),
                     }
-                }
             }
         }
         Err(error) => log::debug!("MusicBrainz search unavailable: {error:#}"),
@@ -323,10 +325,10 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
 fn remember(key: String, value: Option<Arc<SongMetadata>>) {
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     cache.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
-    if cache.len() >= CACHE_LIMIT {
-        if let Some(oldest) = cache.iter().min_by_key(|(_, (at, _))| *at).map(|(key, _)| key.clone()) {
-            cache.remove(&oldest);
-        }
+    if cache.len() >= CACHE_LIMIT
+        && let Some(oldest) = cache.iter().min_by_key(|(_, (at, _))| *at).map(|(key, _)| key.clone())
+    {
+        cache.remove(&oldest);
     }
     cache.insert(key, (Instant::now(), value));
 }
