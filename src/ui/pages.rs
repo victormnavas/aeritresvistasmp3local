@@ -2259,7 +2259,6 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 for (index, label) in [(0, "Todas"), (1, "Favoritos"), (2, "Recientemente añadidas")] {
                     if chip(ui, label, app.local_library_view == index).clicked() {
                         app.local_library_view = index;
-                        app.find.clear(&app.page);
                     }
                 }
                 if !visible_tracks.is_empty() {
