@@ -61,3 +61,14 @@ song-info-genres = Genres
 song-info-version = Version / disambiguation
 song-info-contributors = Additional credits
 song-info-source = View source: MusicBrainz
+
+song-info-role-composer = Composer
+song-info-role-lyricist = Lyricist
+song-info-role-writer = Writer
+song-info-role-producer = Producer
+song-info-role-performer = Performer
+song-info-role-arranger = Arranger
+song-info-role-engineer = Audio engineer
+song-info-role-mixing = Mixing
+song-info-role-mastering = Mastering
+song-info-role-remixer = Remixer
