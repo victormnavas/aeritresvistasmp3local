@@ -514,6 +514,19 @@ impl App {
                     }
                 }
             }
+            Action::LocalRating(ids, rating) => {
+                if let Some(catalog) = self.local_catalog.as_ref() {
+                    for id in ids {
+                        if let Err(error) = catalog.set_rating(&id, rating) {
+                            log::warn!("could not rate local track {id}: {error:#}");
+                        }
+                    }
+                    match catalog.tracks() {
+                        Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+                        Err(error) => log::warn!("could not refresh local ratings: {error:#}"),
+                    }
+                }
+            }
             Action::Dislike(t) => {
                 if !self.logged_in { self.toast(crate::tr!("status-sign-in-rate")); return; }
                 let id = Some(t.id.as_str());
