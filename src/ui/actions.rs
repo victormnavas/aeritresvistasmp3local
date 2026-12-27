@@ -20,8 +20,11 @@ fn local_audio_extension(path: &std::path::Path) -> bool {
 }
 
 /// Validate one file before adding it; store only its path and compact metadata.
-fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
+fn inspect_local_file(path: std::path::PathBuf) -> Option<(Track, crate::local_library::LocalTrack)> {
     use lofty::prelude::*;
+    use lofty::tag::ItemKey;
+    use std::time::UNIX_EPOCH;
+
     let path = std::fs::canonicalize(&path).unwrap_or(path);
     let looked = match crate::stream::look_file(&path) {
         Ok(looked) => looked,
@@ -35,20 +38,48 @@ fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
     let title = tag.and_then(|tag| tag.title()).map(|value| value.into_owned())
         .filter(|title| !title.trim().is_empty())
         .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-    let artists = tag.and_then(|tag| tag.artist())
-        .map(|artist| vec![crate::model::Link { name: artist.into_owned(), id: None }])
-        .unwrap_or_default();
-    let album = tag.and_then(|tag| tag.album())
-        .map(|album| crate::model::Link { name: album.into_owned(), id: None });
+    let artist = tag.and_then(|tag| tag.artist()).map(|value| value.into_owned());
+    let album = tag.and_then(|tag| tag.album()).map(|value| value.into_owned());
+    let album_artist = tag.and_then(|tag| tag.get_string(ItemKey::AlbumArtist)).map(str::to_owned);
+    let composer = tag.and_then(|tag| tag.get_string(ItemKey::Composer)).map(str::to_owned);
+    let genres = tag.and_then(|tag| tag.genre()).map(|value| {
+        value.split([';', '/']).map(str::trim).filter(|part| !part.is_empty()).map(str::to_owned).collect()
+    }).unwrap_or_default();
+    let year = tag.and_then(|tag| tag.year()).and_then(|year| i32::try_from(year).ok());
+    let track_number = tag.and_then(|tag| tag.track());
+    let disc_number = tag.and_then(|tag| tag.disk());
     let duration = looked.duration.map(|duration| duration.as_secs().min(u64::from(u32::MAX)) as u32);
-    Some(Track {
-        id: format!("local:{}", path.to_string_lossy()),
-        title,
-        artists,
-        album,
+    let metadata = std::fs::metadata(&path).ok();
+    let modified_ns = metadata.as_ref().and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|duration| duration.as_nanos());
+    let id = format!("local:{}", path.to_string_lossy());
+    let playback = Track {
+        id: id.clone(),
+        title: title.clone(),
+        artists: artist.clone().map(|name| vec![crate::model::Link { name, id: None }]).unwrap_or_default(),
+        album: album.clone().map(|name| crate::model::Link { name, id: None }),
         duration,
         ..Default::default()
-    })
+    };
+    let catalog = crate::local_library::LocalTrack {
+        id,
+        path: path.clone(),
+        title,
+        artist,
+        album,
+        album_artist,
+        composer,
+        genres,
+        year,
+        track_number,
+        disc_number,
+        duration_seconds: duration.map(u64::from),
+        file_size: metadata.as_ref().map(|meta| meta.len()),
+        modified_ns,
+        format: path.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase()),
+        ..Default::default()
+    };
+    Some((playback, catalog))
 }
 
 impl App {
@@ -86,7 +117,7 @@ impl App {
                     }
                 }
             }
-            let tracks: Vec<Track> = paths.into_iter().filter_map(inspect_local_file).collect();
+            let tracks: Vec<(Track, crate::local_library::LocalTrack)> = paths.into_iter().filter_map(inspect_local_file).collect();
             let mut pending = result.lock().unwrap();
             let mut merged = pending.take().unwrap_or_default();
             merged.extend(tracks);
