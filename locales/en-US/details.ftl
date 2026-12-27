@@ -50,7 +50,6 @@ audio-seek-failed = Seek failed: { $error }
 
 # Song info: verified catalogue metadata for the current recording.
 song-info-details = Details
-song-info-no-catalogue = No catalogue details are available for this song.
 song-info-catalogue-failed = Couldn't look up the music details.
 song-info-no-match = No sufficiently reliable match was found.
 song-info-release-date = Release date
