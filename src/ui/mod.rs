@@ -323,6 +323,8 @@ pub enum Action {
     LikeMany(Vec<Track>, bool),
     /// Toggle favorites in the independent local catalog, never YouTube Music likes.
     LocalFavorite(Vec<String>, bool),
+    /// Set a five-star rating for a selection in the independent local catalog.
+    LocalRating(Vec<String>, u8),
     Dislike(Track),
     RemoveLike(Track),
     RemoveDislike(String),
