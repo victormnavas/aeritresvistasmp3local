@@ -1168,6 +1168,32 @@ fn song_info_dialog(
                                     line(ui, &info.isrcs.join(", "), theme::regular(12.0), theme::text_dim());
                                     ui.add_space(8.0);
                                 }
+                                if let Some(summary) = &info.context_summary {
+                                    ui.separator();
+                                    ui.add_space(8.0);
+                                    field_label(ui, crate::tr!("song-info-context"));
+                                    line(ui, summary, theme::regular(13.0), theme::text());
+                                    if let Some(published) = &info.context_published {
+                                        ui.add_space(6.0);
+                                        field_label(ui, crate::tr!("song-info-context-published"));
+                                        line(ui, published, theme::regular(12.0), theme::text_dim());
+                                    }
+                                }
+                                if !info.community_tags.is_empty() {
+                                    ui.add_space(8.0);
+                                    field_label(ui, crate::tr!("song-info-community-tags"));
+                                    line(ui, &info.community_tags.join(" · "), theme::regular(13.0), theme::text());
+                                }
+                                if let Some(listeners) = info.listeners {
+                                    ui.add_space(8.0);
+                                    field_label(ui, crate::tr!("song-info-listeners"));
+                                    line(ui, &listeners.to_string(), theme::regular(13.0), theme::text());
+                                }
+                                if let Some(playcount) = info.playcount {
+                                    ui.add_space(8.0);
+                                    field_label(ui, crate::tr!("song-info-playcount"));
+                                    line(ui, &playcount.to_string(), theme::regular(13.0), theme::text());
+                                }
                                 if !info.credits.is_empty() {
                                     ui.separator();
                                     ui.add_space(8.0);
@@ -1192,7 +1218,12 @@ fn song_info_dialog(
                                     }
                                 }
                                 ui.add_space(12.0);
-                                ui.hyperlink_to(crate::tr!("song-info-source"), &info.source_url);
+                                if let Some(url) = &info.musicbrainz_url {
+                                    ui.hyperlink_to(crate::tr!("song-info-source-musicbrainz"), url);
+                                }
+                                if let Some(url) = &info.lastfm_url {
+                                    ui.hyperlink_to(crate::tr!("song-info-source-lastfm"), url);
+                                }
                             });
                     }
                 }
