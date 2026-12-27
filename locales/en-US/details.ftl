@@ -47,3 +47,17 @@ backend-channel-not-saved = Couldn't save the channel choice
 status-another-channel = another channel
 audio-no-device = No audio output device
 audio-seek-failed = Seek failed: { $error }
+
+# Song info: verified catalogue metadata for the current recording.
+song-info-details = Details
+song-info-no-catalogue = No catalogue details are available for this song.
+song-info-catalogue-failed = Couldn't look up the music details.
+song-info-no-match = No sufficiently reliable match was found.
+song-info-release-date = Release date
+song-info-release = Release
+song-info-label = Record label
+song-info-language = Language
+song-info-genres = Genres
+song-info-version = Version / disambiguation
+song-info-contributors = Additional credits
+song-info-source = View source: MusicBrainz
