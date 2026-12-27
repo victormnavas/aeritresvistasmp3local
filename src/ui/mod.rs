@@ -1943,6 +1943,12 @@ impl App {
                 Err(error) => log::warn!("could not read local music catalog: {error:#}"),
             }
         }
+        if let Some(catalog) = app.local_catalog.as_ref() {
+            match catalog.tracks() {
+                Ok(snapshot) => app.local_catalog_snapshot = snapshot,
+                Err(error) => log::warn!("could not refresh local catalog after migration: {error:#}"),
+            }
+        }
         app.find.sorts = get("list_sorts").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
         app.request_liked(false);
         app.load_kept_downloaded();
