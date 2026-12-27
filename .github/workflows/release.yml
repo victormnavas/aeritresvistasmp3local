@@ -366,10 +366,9 @@ jobs:
   # Waits for the Arch package, but goes ahead without it if it failed.
   attach:
     if: >-
-      !cancelled() && (github.ref_type == 'tag' || github.ref_name == 'feature/visual-song-info') && needs.prepare.outputs.nightly == '' &&
+      !cancelled() && github.ref_type == 'tag' && needs.prepare.outputs.nightly == '' &&
       needs.validate.result == 'success' && needs.windows.result == 'success' &&
-      ((github.ref_type == 'branch' && github.ref_name == 'feature/visual-song-info' && needs.linux.result == 'skipped' && needs.macos.result == 'skipped') ||
-       (github.ref_type == 'tag' && needs.linux.result == 'success' && needs.macos.result == 'success'))
+      needs.linux.result == 'success' && needs.macos.result == 'success'
     needs: [prepare, validate, windows, linux, arch, macos]
     runs-on: ubuntu-latest
     steps:
