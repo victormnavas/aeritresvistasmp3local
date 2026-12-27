@@ -1174,7 +1174,20 @@ fn song_info_dialog(
                                     field_label(ui, crate::tr!("song-info-contributors"));
                                     for credit in &info.credits {
                                         ui.add_space(7.0);
-                                        field_label(ui, &credit.role);
+                                        let role = match credit.role.as_str() {
+                                            "Composer" => crate::tr!("song-info-role-composer"),
+                                            "Lyricist" => crate::tr!("song-info-role-lyricist"),
+                                            "Writer" => crate::tr!("song-info-role-writer"),
+                                            "Producer" => crate::tr!("song-info-role-producer"),
+                                            "Performer" => crate::tr!("song-info-role-performer"),
+                                            "Arranger" => crate::tr!("song-info-role-arranger"),
+                                            "Engineer" => crate::tr!("song-info-role-engineer"),
+                                            "Mixing" => crate::tr!("song-info-role-mixing"),
+                                            "Mastering" => crate::tr!("song-info-role-mastering"),
+                                            "Remixer" => crate::tr!("song-info-role-remixer"),
+                                            other => other,
+                                        };
+                                        field_label(ui, role);
                                         line(ui, &credit.name, theme::regular(13.0), theme::text());
                                     }
                                 }
