@@ -20,12 +20,33 @@ pub fn parse(contents: &str, playlist_file: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Serialize paths as UTF-8 M3U8, preferring relative paths when they share the playlist folder.
+fn relative_path(base: &Path, target: &Path) -> Option<PathBuf> {
+    let base: Vec<_> = base.components().collect();
+    let target: Vec<_> = target.components().collect();
+    let common = base.iter().zip(&target).take_while(|(a, b)| a == b).count();
+    if common == 0 || base.first() != target.first() {
+        return None;
+    }
+    let mut relative = PathBuf::new();
+    for component in &base[common..] {
+        if matches!(component, std::path::Component::Normal(_)) {
+            relative.push("..");
+        } else {
+            return None;
+        }
+    }
+    for component in &target[common..] {
+        relative.push(component.as_os_str());
+    }
+    Some(relative)
+}
+
+/// Serialize paths as UTF-8 M3U8, preferring relative paths when roots match.
 pub fn serialize(paths: &[PathBuf], playlist_file: &Path) -> String {
     let base = playlist_file.parent().unwrap_or_else(|| Path::new("."));
     let mut output = String::from("#EXTM3U\n");
     for path in paths {
-        let stored = path.strip_prefix(base).unwrap_or(path);
+        let stored = relative_path(base, path).unwrap_or_else(|| path.clone());
         output.push_str(&stored.to_string_lossy().replace('\\', "/"));
         output.push('\n');
     }
