@@ -507,9 +507,9 @@ impl App {
                         done = add || skip || cancel;
                     }
                     Dialog::Collaborate { info, busy, confirm_off, .. } => done = self.collaborate_dialog(ui, info, busy, confirm_off, accent),
-                    Dialog::SongInfo { track, credits, album, artist, tab } => {
+                    Dialog::SongInfo { track, credits, album, artist, metadata, tab } => {
                         let audio = self.stream_info_for(&track.id);
-                        done = song_info_dialog(ui, track, credits, album, artist, tab, audio.as_ref());
+                        done = song_info_dialog(ui, track, credits, album, artist, metadata, tab, audio.as_ref());
                     }
                     Dialog::Description { text, .. } => done = description_dialog(ui, text),
                     Dialog::ThemeUpdates(asked) => done = self.theme_updates_dialog(ui, asked, accent),
@@ -1001,6 +1001,7 @@ fn song_info_dialog(
     credits: &SongCredits,
     album: &SongInfoAlbum,
     artist: &SongInfoArtist,
+    metadata: &SongInfoMetadata,
     tab: &mut SongInfoTab,
     audio: Option<&crate::quality::StreamInfo>,
 ) -> bool {
@@ -1038,6 +1039,7 @@ fn song_info_dialog(
     ui.horizontal_wrapped(|ui| {
         for (choice, label) in [
             (SongInfoTab::Song, crate::tr!("ui-song-info")),
+            (SongInfoTab::Details, crate::tr!("song-info-details")),
             (SongInfoTab::Album, crate::tr!("ui-album")),
             (SongInfoTab::Artist, crate::tr!("ui-artist")),
             (SongInfoTab::Audio, crate::tr!("ui-audio-quality")),
@@ -1099,6 +1101,86 @@ fn song_info_dialog(
                                 line(ui, name, theme::regular(13.5), theme::text());
                             }
                         }
+                    }
+                }
+            }
+            SongInfoTab::Details => {
+                match metadata {
+                    SongInfoMetadata::None => line(ui, crate::tr!("song-info-no-catalogue"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoMetadata::Loading => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            line(ui, crate::tr!("ui-loading"), theme::regular(13.0), theme::text_dim());
+                        });
+                    }
+                    SongInfoMetadata::Failed => line(ui, crate::tr!("song-info-catalogue-failed"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoMetadata::Loaded(None) => line(ui, crate::tr!("song-info-no-match"), theme::regular(13.0), theme::text_dim()),
+                    SongInfoMetadata::Loaded(Some(info)) => {
+                        egui::Frame::new()
+                            .fill(theme::glass(0.06))
+                            .corner_radius(egui::CornerRadius::same(10))
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                if let Some(date) = &info.release_date {
+                                    field_label(ui, crate::tr!("song-info-release-date"));
+                                    line(ui, date, theme::regular(13.5), theme::text());
+                                    ui.add_space(8.0);
+                                }
+                                if let Some(release) = &info.release_title {
+                                    field_label(ui, crate::tr!("song-info-release"));
+                                    line(ui, release, theme::regular(13.0), theme::text());
+                                    ui.add_space(8.0);
+                                }
+                                if let Some(label) = &info.label {
+                                    field_label(ui, crate::tr!("song-info-label"));
+                                    line(ui, label, theme::regular(13.0), theme::text());
+                                    ui.add_space(8.0);
+                                }
+                                if let Some(language) = &info.language {
+                                    field_label(ui, crate::tr!("song-info-language"));
+                                    let language = match language.as_str() {
+                                        "eng" => "English",
+                                        "spa" => "Spanish",
+                                        "por" => "Portuguese",
+                                        "fra" | "fre" => "French",
+                                        "deu" | "ger" => "German",
+                                        "ita" => "Italian",
+                                        "jpn" => "Japanese",
+                                        "kor" => "Korean",
+                                        "zho" | "chi" => "Chinese",
+                                        _ => language.as_str(),
+                                    };
+                                    line(ui, language, theme::regular(13.0), theme::text());
+                                    ui.add_space(8.0);
+                                }
+                                if !info.genres.is_empty() {
+                                    field_label(ui, crate::tr!("song-info-genres"));
+                                    line(ui, &info.genres.join(" · "), theme::regular(13.0), theme::text());
+                                    ui.add_space(8.0);
+                                }
+                                if let Some(version) = &info.disambiguation {
+                                    field_label(ui, crate::tr!("song-info-version"));
+                                    line(ui, version, theme::regular(13.0), theme::text());
+                                    ui.add_space(8.0);
+                                }
+                                if !info.isrcs.is_empty() {
+                                    field_label(ui, "ISRC");
+                                    line(ui, &info.isrcs.join(", "), theme::regular(12.0), theme::text_dim());
+                                    ui.add_space(8.0);
+                                }
+                                if !info.credits.is_empty() {
+                                    ui.separator();
+                                    ui.add_space(8.0);
+                                    field_label(ui, crate::tr!("song-info-contributors"));
+                                    for credit in &info.credits {
+                                        ui.add_space(7.0);
+                                        field_label(ui, &credit.role);
+                                        line(ui, &credit.name, theme::regular(13.0), theme::text());
+                                    }
+                                }
+                                ui.add_space(12.0);
+                                ui.hyperlink_to(crate::tr!("song-info-source"), &info.source_url);
+                            });
                     }
                 }
             }
