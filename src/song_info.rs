@@ -9,6 +9,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use unicode_normalization::UnicodeNormalization;
 
 const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 const CACHE_LIMIT: usize = 48;
@@ -54,7 +55,10 @@ fn cache_key(title: &str, artist: &str) -> String {
 }
 
 fn normalize(value: &str) -> String {
-    value.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    value.nfd()
+        .filter(|c| !unicode_normalization::char::is_combining_mark(*c) && c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 fn names(value: &Value) -> Vec<String> {
@@ -262,6 +266,14 @@ mod tests {
         ]});
         assert_eq!(choose_recording(&value, "Hello", "Adele").unwrap()["id"], "right");
         assert!(choose_recording(&value, "Hello", "Someone Else").is_none());
+    }
+
+    #[test]
+    fn recording_match_ignores_unicode_accents() {
+        let value = serde_json::json!({"recordings":[
+            {"id":"accent","title":"Beyonce","score":99,"artist-credit":[{"name":"Beyonce"}]}
+        ]});
+        assert!(choose_recording(&value, "Beyoncé", "Beyoncé").is_some());
     }
 
     #[test]
