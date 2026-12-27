@@ -49,7 +49,7 @@ mod locale;
 mod lookups;
 mod lyrics;
 mod lyrics_cache;
-mod local_library;
+pub mod local_library;
 #[cfg(target_os = "macos")]
 mod macos;
 mod m4a;
