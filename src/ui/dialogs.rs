@@ -1080,6 +1080,28 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                         }
                     });
 
+                if let SongInfoMetadata::Loaded(Some(info)) = metadata {
+                    let summary = info.context_summary.as_deref()
+                        .map(|s| (s, info.lastfm_url.as_deref()))
+                        .or_else(|| info.wikipedia_song_summary.as_deref().map(|s| (s, info.wikipedia_song_url.as_deref())))
+                        .or_else(|| info.wikipedia_artist_summary.as_deref().map(|s| (s, info.wikipedia_artist_url.as_deref())));
+                    if let Some((summary, source)) = summary {
+                        ui.add_space(10.0);
+                        egui::Frame::new()
+                            .fill(theme::glass(0.09))
+                            .corner_radius(egui::CornerRadius::same(10))
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                field_label(ui, "Resumen y contexto");
+                                line(ui, summary, theme::regular(13.0), theme::text());
+                                if let Some(url) = source {
+                                    ui.add_space(6.0);
+                                    ui.hyperlink_to("Fuente", url);
+                                }
+                            });
+                    }
+                }
+
                 ui.add_space(14.0);
                 ui.label(egui::RichText::new(crate::tr!("ui-song-info")).font(theme::semibold(14.0)).color(theme::text()));
                 ui.add_space(8.0);

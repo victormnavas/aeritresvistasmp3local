@@ -39,12 +39,17 @@ jobs:
             iscc: ""
             suffix: ""
     env:
-      VERSION: "0.5.0"
-      YTM_VERSION: "0.5.0"
       YTM_LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
       YTM_LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
     steps:
       - uses: actions/checkout@v5
+
+      - name: Read app version
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "YTM_VERSION=$version" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
