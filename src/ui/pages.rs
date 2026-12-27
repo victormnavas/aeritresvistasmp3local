@@ -2305,8 +2305,8 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 let mut choices = std::collections::BTreeSet::new();
                 for track in &app.local_catalog_snapshot {
                     match view {
-                        3 => { if let Some(value) = &track.artist { if !value.trim().is_empty() { choices.insert(value.clone()); } } }
-                        4 => { if let Some(value) = &track.album { if !value.trim().is_empty() { choices.insert(value.clone()); } } }
+                        3 => { if let Some(value) = &track.artist && !value.trim().is_empty() { choices.insert(value.clone()); } }
+                        4 => { if let Some(value) = &track.album && !value.trim().is_empty() { choices.insert(value.clone()); } }
                         5 => { choices.extend(track.genres.iter().cloned()); }
                         6 => { if let Some(value) = track.year { choices.insert(value.to_string()); } }
                         7 => { if let Some(value) = track.path.parent() { choices.insert(value.to_string_lossy().into_owned()); } }
