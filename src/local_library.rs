@@ -368,7 +368,7 @@ impl LocalLibrary {
 
     /// Tracks whose file is inside a folder. Recursive mode includes subfolders.
     pub fn tracks_in_folder(&self, folder: &Path, recursive: bool) -> Result<Vec<LocalTrack>> {
-        let root = folder.to_string_lossy().trim_end_matches(['/', '\\']).to_owned();
+        let root = folder.to_string_lossy().trim_end_matches(|ch| ch == '/' || ch == '\\').to_owned();
         let exact = root.clone();
         let nested = format!("{root}/%");
         let windows_nested = format!("{root}\\%");
