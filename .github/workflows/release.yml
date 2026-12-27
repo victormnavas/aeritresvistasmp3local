@@ -34,6 +34,10 @@ on:
         type: boolean
         default: false
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -65,6 +69,27 @@ jobs:
 
   # One job per architecture, side by side: each build takes most of the job.
   # ARM64 is cross-compiled on the x64 runner, whose Visual Studio has the ARM64 tools.
+  validate:
+    name: Tests and Clippy
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-validation
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
   windows:
     needs: prepare
     if: needs.prepare.outputs.skip != 'true'
@@ -352,8 +377,8 @@ jobs:
   attach:
     if: >-
       !cancelled() && (github.ref_type == 'tag' || github.ref_name == 'feature/visual-song-info') && needs.prepare.outputs.nightly == '' &&
-      needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == 'success'
-    needs: [prepare, windows, linux, arch, macos]
+      needs.validate.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == 'success'
+    needs: [prepare, validate, windows, linux, arch, macos]
     runs-on: ubuntu-latest
     steps:
       # Only for the script below: the token isn't left in the checkout.
