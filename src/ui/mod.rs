@@ -719,6 +719,8 @@ pub struct App {
     local_catalog_snapshot: Vec<crate::local_library::LocalTrack>,
     /// Current local-library view: all tracks, favorites, or recently added.
     local_library_view: usize,
+    /// Selected artist, album, genre, year, or folder within the local-library browse view.
+    local_library_filter: Option<String>,
     /// Imported tracks being prepared on a worker thread.
     local_imported: LocalImportQueue,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
@@ -1590,6 +1592,7 @@ impl App {
             local_catalog,
             local_catalog_snapshot,
             local_library_view: 0,
+            local_library_filter: None,
             local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
