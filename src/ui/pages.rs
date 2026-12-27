@@ -632,8 +632,17 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                                     let remove = local_ids.iter().all(|id| favorite_ids.contains(id.as_str()));
                                     let label = if remove { "Quitar de favoritos" } else { "Añadir a favoritos" };
                                     if button(ui, label, icon::HEART, false).clicked() {
-                                        acts.push(Action::LocalFavorite(local_ids, !remove));
+                                        acts.push(Action::LocalFavorite(local_ids.clone(), !remove));
                                     }
+                                    ui.menu_button(if wide { "Calificar" } else { "★" }, |ui| {
+                                        for rating in 1..=5 {
+                                            let stars = format!("{}{}", "★".repeat(rating), "☆".repeat(5 - rating));
+                                            if ui.button(stars).clicked() {
+                                                acts.push(Action::LocalRating(local_ids.clone(), rating as u8));
+                                                ui.close();
+                                            }
+                                        }
+                                    });
                                 }
                             }
                             if own && button(ui, crate::tr!("ui-remove-playlist"), icon::LIST_MINUS, false).clicked() {
