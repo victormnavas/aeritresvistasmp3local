@@ -48,7 +48,6 @@ audio-seek-failed = No se pudo cambiar la posición: { $error }
 
 # Song info: verified catalogue metadata for the current recording.
 song-info-details = Detalles
-song-info-no-catalogue = No hay datos de catálogo para esta canción.
 song-info-catalogue-failed = No se pudieron consultar los datos musicales.
 song-info-no-match = No se encontró una coincidencia suficientemente fiable.
 song-info-release-date = Fecha de lanzamiento
