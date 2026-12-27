@@ -2230,22 +2230,47 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             list(ui, &rows, &app.liked, up, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
         }
         LibTab::OwnFiles => {
-            ui.horizontal(|ui| {
+            let mut visible_tracks = app.own_files.clone();
+            match app.local_library_view {
+                1 => {
+                    let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                        .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                    visible_tracks.retain(|track| favorites.contains(track.id.as_str()));
+                }
+                2 => {
+                    let mut newest: Vec<_> = app.local_catalog_snapshot.iter().collect();
+                    newest.sort_by_key(|track| std::cmp::Reverse(track.added_at_ms.unwrap_or(0)));
+                    let order: std::collections::HashMap<&str, usize> = newest.into_iter()
+                        .enumerate().map(|(index, track)| (track.id.as_str(), index)).collect();
+                    visible_tracks.sort_by_key(|track| order.get(track.id.as_str()).copied().unwrap_or(usize::MAX));
+                }
+                _ => {}
+            }
+            ui.horizontal_wrapped(|ui| {
                 if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
                     app.import_local_files(ui.ctx());
                 }
                 if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
                     app.import_local_folder(ui.ctx());
                 }
-                if !app.own_files.is_empty() {
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                for (index, label) in [(0, "Todas"), (1, "Favoritos"), (2, "Recientemente añadidas")] {
+                    if chip(ui, label, app.local_library_view == index).clicked() {
+                        app.local_library_view = index;
+                        app.find.clear(&app.page);
+                    }
+                }
+                if !visible_tracks.is_empty() {
                     if pill(ui, crate::tr!("ui-play"), Some(icon::PLAY), false).clicked() {
-                        app.actions.push(play_all(&app.find, &app.page, &app.own_files));
+                        app.actions.push(play_all(&app.find, &app.page, &visible_tracks));
                     }
                     if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() {
-                        app.actions.push(Action::Shuffle(app.own_files.clone()));
+                        app.actions.push(Action::Shuffle(visible_tracks.clone()));
                     }
                     select_pill(ui, &mut app.selection, &app.page);
-                    find_box_right(ui, &mut app.find, &mut app.selection, &app.page, &app.own_files);
+                    find_box_right(ui, &mut app.find, &mut app.selection, &app.page, &visible_tracks);
                 }
             });
             ui.add_space(8.0);
@@ -2256,7 +2281,12 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 ui.label(RichText::new("Todavía no has añadido archivos de música.").color(theme::text_dim()));
                 return;
             }
-            list(ui, &rows, &app.liked, &app.own_files, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
+            if visible_tracks.is_empty() {
+                ui.add_space(20.0);
+                ui.label(RichText::new(if app.local_library_view == 1 { "Todavía no tienes canciones favoritas." } else { "No hay canciones recientes en el catálogo local." }).color(theme::text_dim()));
+                return;
+            }
+            list(ui, &rows, &app.liked, &visible_tracks, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
         }
         LibTab::Downloads => {
             if super::offline_playlists::draw(app, ui, &rows) {
