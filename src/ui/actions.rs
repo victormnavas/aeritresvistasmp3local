@@ -493,6 +493,19 @@ impl App {
             }
             Action::LikeMany(tracks, false) => self.request_unlike(Unlike::Selection(tracks)),
             Action::LikeMany(tracks, true) => self.set_many_likes(tracks, true),
+            Action::LocalFavorite(ids, favorite) => {
+                if let Some(catalog) = self.local_catalog.as_ref() {
+                    for id in ids {
+                        if let Err(error) = catalog.set_favorite(&id, favorite) {
+                            log::warn!("could not update local favorite {id}: {error:#}");
+                        }
+                    }
+                    match catalog.tracks() {
+                        Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+                        Err(error) => log::warn!("could not refresh local favorites: {error:#}"),
+                    }
+                }
+            }
             Action::Dislike(t) => {
                 if !self.logged_in { self.toast(crate::tr!("status-sign-in-rate")); return; }
                 let id = Some(t.id.as_str());
