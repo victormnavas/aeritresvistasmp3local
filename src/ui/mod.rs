@@ -2761,10 +2761,9 @@ impl eframe::App for App {
                     if let Err(error) = catalog.upsert_track(&entry) {
                         log::warn!("could not index local track {}: {error:#}", track.id);
                     }
-                    if let Some(folder) = entry.path.parent() {
-                        if let Err(error) = catalog.add_folder(folder) {
-                            log::warn!("could not register local music folder {}: {error:#}", folder.display());
-                        }
+                    if let Some(folder) = entry.path.parent()
+                        && let Err(error) = catalog.add_folder(folder) {
+                        log::warn!("could not register local music folder {}: {error:#}", folder.display());
                     }
                 }
                 if let Some(saved) = self.own_files.iter_mut().find(|saved| saved.id == track.id) {
