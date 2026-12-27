@@ -242,6 +242,8 @@ pub enum Req {
     SongInfoArtist { video_id: String, artist_id: String },
     /// External catalogue metadata, requested only from the open Song info dialog.
     SongInfoMetadata { video_id: String, title: String, artist: String },
+    /// Explicit Gemini analysis for the currently open Song info card; never requested on playback.
+    SongInfoAi { video_id: String, title: String, artist: String, album: Option<String>, context: Option<String> },
     /// A playlist's collaboration settings and invite link.
     Collaboration(String),
     SetCollaboration { info: ytm::Collaboration, change: ytm::CollabChange },
@@ -309,7 +311,7 @@ impl Req {
             Req::MoveInPlaylist { .. } => crate::tr!("backend-move-playlist"),
             Req::DeletePlaylist(_) => crate::tr!("dialog-delete-playlist"),
             Req::DeleteUpload { .. } => crate::tr!("dialog-delete-upload"),
-            Req::Credits(_) | Req::SongInfoAlbum { .. } | Req::SongInfoArtist { .. } | Req::SongInfoMetadata { .. } => crate::tr!("ui-song-info"),
+            Req::Credits(_) | Req::SongInfoAlbum { .. } | Req::SongInfoArtist { .. } | Req::SongInfoMetadata { .. } | Req::SongInfoAi { .. } => crate::tr!("ui-song-info"),
             Req::Collaboration(_) => crate::tr!("ui-collaborate"),
             Req::SetCollaboration { .. } => crate::tr!("ui-collaborate"),
             Req::SaveToLibrary { save: true, .. } => crate::tr!("ui-save-library"),
@@ -325,7 +327,7 @@ impl Req {
 
     /// Background requests fail quietly (logged, no toast).
     fn quiet(&self) -> bool {
-        matches!(self, Req::Suggest { .. } | Req::Suggestions { .. } | Req::Account | Req::Channels | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(..) | Req::Lyrics { .. } | Req::Segments { .. } | Req::Heatmap { .. } | Req::HookPreview { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_) | Req::SongInfoAlbum { .. } | Req::SongInfoArtist { .. } | Req::SongInfoMetadata { .. })
+        matches!(self, Req::Suggest { .. } | Req::Suggestions { .. } | Req::Account | Req::Channels | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(..) | Req::Lyrics { .. } | Req::Segments { .. } | Req::Heatmap { .. } | Req::HookPreview { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_) | Req::SongInfoAlbum { .. } | Req::SongInfoArtist { .. } | Req::SongInfoMetadata { .. } | Req::SongInfoAi { .. })
     }
 }
 
@@ -845,6 +847,8 @@ pub enum Resp {
     SongInfoArtist { video_id: String, artist_id: String, artist: Option<Arc<ArtistPage>> },
     /// Public recording metadata, or an error/no verified match, for the open song.
     SongInfoMetadata { video_id: String, metadata: Result<Option<Arc<crate::song_info::SongMetadata>>, String> },
+    /// Gemini's generated interpretation for the matching open song card.
+    SongInfoAi { video_id: String, result: Result<String, String> },
     Collaboration(ytm::Collaboration),
     /// Playback for `generation` failed before reaching the audio engine. `without_premium`:
     /// no stream was found, and the signed-in account is known not to have Premium, which
@@ -2561,6 +2565,10 @@ impl Backend {
                         error.to_string()
                     });
                     Resp::SongInfoMetadata { video_id, metadata }
+                }
+                Req::SongInfoAi { video_id, title, artist, album, context } => {
+                    let result = crate::gemini::analyze(&crate::proxy::http(), &self.data_dir, &title, &artist, album.as_deref(), context.as_deref()).await.map_err(|error| error.to_string());
+                    Resp::SongInfoAi { video_id, result }
                 }
                 Req::Collaboration(id) => Resp::Collaboration(ytm::collaboration(api, &id).await?),
                 Req::SetCollaboration { info, change } => {
