@@ -2991,8 +2991,14 @@ impl Backend {
     async fn local_lyrics_for(&self, t: &Track, path: PathBuf) -> (LyricsSet, bool) {
         let duration = t.duration;
         let read_path = path.clone();
-        if let Ok(Some(saved)) = tokio::task::spawn_blocking(move || read_local_mp3_lyrics(&read_path, duration)).await {
-            return (LyricsSet { sources: vec![saved], incomplete: false }, false);
+        let embedded = tokio::task::spawn_blocking(move || read_local_mp3_lyrics(&read_path, duration))
+            .await.ok().flatten();
+
+        // A timed LRC already embedded in the MP3 is authoritative and works offline.
+        // A plain USLT frame is only a fallback: do not let it prevent a search for timed
+        // lyrics, which can replace it in the same file.
+        if let Some(saved) = embedded.as_ref().filter(|lyric| lyric.sync != lyrics::Sync::None) {
+            return (LyricsSet { sources: vec![saved.clone()], incomplete: false }, false);
         }
 
         let (bare_song, main_artist) = ytm::lyrics_names(t);
@@ -3006,7 +3012,7 @@ impl Backend {
             t.album.as_ref().map(|album| album.name.as_str()),
             duration,
         ).await;
-        let set = match result {
+        let mut set = match result {
             Ok(set) => set,
             Err(error) => {
                 log::warn!("local lyrics search for {:?} by {:?}: {error:#}", title, artist);
@@ -3014,8 +3020,27 @@ impl Backend {
             }
         };
 
-        // Persist a found lyric in the same MP3, so future imports work offline too.
-        // Failure to write the tag must not hide lyrics that were already found.
+        // Word-synced and line-synced sources always outrank plain text, regardless of
+        // provider order. Keep an existing plain tag as a fallback only when no timed
+        // result was found; it must never mask a timed result.
+        set.sources.sort_by_key(|lyric| match lyric.sync {
+            lyrics::Sync::Word => 0,
+            lyrics::Sync::Line => 1,
+            lyrics::Sync::None => 2,
+        });
+        let timed_found = set.sources.iter().any(|lyric| lyric.sync != lyrics::Sync::None && lyrics::usable(lyric));
+        if timed_found {
+            if let Some(plain) = embedded {
+                if lyrics::usable(&plain) {
+                    set.sources.push(plain);
+                }
+            }
+        } else if let Some(plain) = embedded {
+            return (LyricsSet { sources: vec![plain], incomplete: false }, false);
+        }
+
+        // Persist the best available result in the same MP3, preferring timed lyrics.
+        // The tag is verified after writing; on failure the fetched lyrics still display.
         if path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("mp3"))
             && let Some(found) = set.sources.iter().find(|lyric| lyrics::usable(lyric)).cloned()
         {
