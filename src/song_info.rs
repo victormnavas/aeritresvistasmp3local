@@ -25,6 +25,7 @@ pub struct SongMetadata {
     pub disambiguation: Option<String>,
     pub credits: Vec<SongMetadataCredit>,
     pub source_url: String,
+    work_id: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -36,6 +37,17 @@ pub struct SongMetadataCredit {
 static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Option<Arc<SongMetadata>>)>>> =
     LazyLock::new(Default::default);
 static API_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static LAST_API_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
+
+async fn respect_rate_limit() {
+    let wait = LAST_API_REQUEST.lock().unwrap_or_else(|e| e.into_inner())
+        .map(|last| Duration::from_millis(1100).saturating_sub(last.elapsed()))
+        .unwrap_or(Duration::ZERO);
+    if !wait.is_zero() {
+        tokio::time::sleep(wait).await;
+    }
+    *LAST_API_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+}
 
 fn cache_key(title: &str, artist: &str) -> String {
     format!("{}|{}", normalize(title), normalize(artist))
@@ -106,11 +118,14 @@ fn push_credit(out: &mut Vec<SongMetadataCredit>, role: &str, name: Option<&str>
 fn parse_recording(value: &Value) -> Option<SongMetadata> {
     let id = value["id"].as_str()?.to_owned();
     let mut credits = Vec::new();
+    let mut work_id = None;
     for relation in value["relations"].as_array().into_iter().flatten() {
+        if work_id.is_none() {
+            work_id = relation["work"]["id"].as_str().map(str::to_owned);
+        }
         let role = relation["type"].as_str().unwrap_or_default();
         let name = relation["artist"]["name"].as_str()
-            .or_else(|| relation["target-credit"].as_str())
-            .or_else(|| relation["work"]["title"].as_str());
+            .or_else(|| relation["target-credit"].as_str());
         push_credit(&mut credits, role, name);
     }
 
@@ -142,6 +157,7 @@ fn parse_recording(value: &Value) -> Option<SongMetadata> {
         disambiguation: value["disambiguation"].as_str().filter(|s| !s.is_empty()).map(str::to_owned),
         credits,
         source_url: format!("https://musicbrainz.org/recording/{id}"),
+        work_id,
     })
 }
 
@@ -173,7 +189,14 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
     // MusicBrainz asks clients to keep requests below one per second. Hold this lock for
     // both requests so opening several song cards cannot burst its public service.
     let _api_turn = API_LOCK.lock().await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    {
+        let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        cache.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
+        if let Some((_, found)) = cache.get(&key) {
+            return Ok(found.as_ref().map(Arc::clone));
+        }
+    }
+    respect_rate_limit().await;
 
     let mut search = url::Url::parse("https://musicbrainz.org/ws/2/recording/")?;
     let query = format!("recording:\"{}\" AND artist:\"{}\"", title, artist);
@@ -186,12 +209,31 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
     };
     let id = recording["id"].as_str().ok_or_else(|| anyhow::anyhow!("MusicBrainz result has no recording id"))?;
 
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    respect_rate_limit().await;
     let mut detail = url::Url::parse(&format!("https://musicbrainz.org/ws/2/recording/{id}"))?;
     detail.query_pairs_mut().append_pair("inc", "artists+releases+labels+artist-credits+recording-rels+work-rels+tags+isrcs")
         .append_pair("fmt", "json");
     let value = get_json(&detail).await?;
-    let found = parse_recording(&value).map(Arc::new);
+    let mut parsed = parse_recording(&value);
+    if let Some(work_id) = parsed.as_ref().and_then(|metadata| metadata.work_id.clone()) {
+        respect_rate_limit().await;
+        let mut work_url = url::Url::parse(&format!("https://musicbrainz.org/ws/2/work/{work_id}"))?;
+        work_url.query_pairs_mut().append_pair("inc", "artist-rels").append_pair("fmt", "json");
+        match get_json(&work_url).await {
+            Ok(work) => {
+                if let Some(metadata) = parsed.as_mut() {
+                    for relation in work["relations"].as_array().into_iter().flatten() {
+                        let role = relation["type"].as_str().unwrap_or_default();
+                        let name = relation["artist"]["name"].as_str()
+                            .or_else(|| relation["target-credit"].as_str());
+                        push_credit(&mut metadata.credits, role, name);
+                    }
+                }
+            }
+            Err(error) => log::debug!("MusicBrainz work credits unavailable: {error:#}"),
+        }
+    }
+    let found = parsed.map(Arc::new);
     remember(key, found.clone());
     Ok(found)
 }
