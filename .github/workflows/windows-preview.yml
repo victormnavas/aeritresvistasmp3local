@@ -90,9 +90,9 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: aeri-windows-${{ matrix.name }}-0.5.0
+          name: aeri-windows-${{ matrix.name }}-${{ env.VERSION }}
           path: |
-            installer/Output/aeri-setup-0.5.0${{ matrix.suffix }}.exe
-            installer/Output/aeri-portable-0.5.0${{ matrix.suffix }}.zip
+            installer/Output/aeri-setup-${{ env.VERSION }}${{ matrix.suffix }}.exe
+            installer/Output/aeri-portable-${{ env.VERSION }}${{ matrix.suffix }}.zip
           if-no-files-found: error
           retention-days: 14
