@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+<title id="title">Aeri, edición extendida: mejoras del fork</title>
+<desc id="desc">Infografía conceptual de las tres mejoras destacadas: reproductor Now Playing flexible, biblioteca de archivos propios e información musical ampliada.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#10182d"/><stop offset="1" stop-color="#211b43"/></linearGradient>
+  <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8b7bff"/><stop offset="1" stop-color="#54c7e8"/></linearGradient>
+  <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3a76b"/><stop offset=".55" stop-color="#9a5ad8"/><stop offset="1" stop-color="#273c85"/></linearGradient>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#050816" flood-opacity=".35"/></filter>
+</defs>
+<rect width="1200" height="720" rx="30" fill="url(#bg)"/>
+<circle cx="1090" cy="90" r="180" fill="#7567ed" opacity=".09"/><circle cx="80" cy="680" r="220" fill="#40c6d8" opacity=".07"/>
+<g font-family="Inter,Segoe UI,Arial,sans-serif">
+  <text x="64" y="82" fill="#a9a4ff" font-size="16" font-weight="700" letter-spacing="3">AERI · EDICIÓN EXTENDIDA</text>
+  <text x="64" y="137" fill="#ffffff" font-size="42" font-weight="750">Más formas de escuchar tu música.</text>
+  <text x="64" y="174" fill="#c5c9dc" font-size="19">Mejoras propias sobre la base nativa de Aeri, con foco en flexibilidad y biblioteca local.</text>
+  <g filter="url(#shadow)">
+    <rect x="56" y="218" width="344" height="405" rx="22" fill="#18233d" stroke="#52618b" stroke-opacity=".55"/>
+    <rect x="428" y="218" width="344" height="405" rx="22" fill="#18233d" stroke="#52618b" stroke-opacity=".55"/>
+    <rect x="800" y="218" width="344" height="405" rx="22" fill="#18233d" stroke="#52618b" stroke-opacity=".55"/>
+  </g>
+  <g>
+    <rect x="80" y="244" width="296" height="170" rx="12" fill="#0d1428"/>
+    <rect x="92" y="256" width="82" height="146" rx="7" fill="#263455"/>
+    <rect x="101" y="266" width="64" height="64" rx="8" fill="url(#cover)"/>
+    <path d="M118 304l14-25 18 25z" fill="#fff" opacity=".72"/>
+    <rect x="101" y="341" width="48" height="5" rx="2" fill="#d9def3"/>
+    <rect x="101" y="353" width="61" height="4" rx="2" fill="#7886aa"/>
+    <circle cx="133" cy="382" r="8" fill="#a69cff"/>
+    <rect x="184" y="256" width="86" height="146" rx="7" fill="#202c4a"/>
+    <text x="196" y="280" fill="#a9a4ff" font-size="10" font-weight="700">LETRAS</text>
+    <rect x="196" y="297" width="62" height="5" rx="2" fill="#fff" opacity=".9"/>
+    <rect x="196" y="311" width="50" height="4" rx="2" fill="#8d9abb"/>
+    <rect x="196" y="326" width="66" height="4" rx="2" fill="#8d9abb"/>
+    <rect x="196" y="348" width="60" height="5" rx="2" fill="#9c91ff"/>
+    <rect x="280" y="256" width="84" height="146" rx="7" fill="#202c4a"/>
+    <text x="290" y="280" fill="#a9a4ff" font-size="10" font-weight="700">COLA</text>
+    <g fill="#9aa8c8"><rect x="291" y="296" width="58" height="4" rx="2"/><rect x="291" y="313" width="49" height="4" rx="2"/><rect x="291" y="330" width="60" height="4" rx="2"/><rect x="291" y="347" width="42" height="4" rx="2"/></g>
+    <text x="80" y="459" fill="#fff" font-size="23" font-weight="700">Now Playing flexible</text>
+    <text x="80" y="491" fill="#c5c9dc" font-size="15">Dos distribuciones seleccionables.</text>
+    <text x="80" y="516" fill="#c5c9dc" font-size="15">Carátula y controles, letras y cola</text>
+    <text x="80" y="541" fill="#c5c9dc" font-size="15">en una vista de tres columnas.</text>
+    <rect x="80" y="574" width="118" height="26" rx="13" fill="#34305e"/><text x="139" y="592" fill="#d7d2ff" text-anchor="middle" font-size="12" font-weight="700">DOS VISTAS</text>
+  </g>
+  <g>
+    <rect x="452" y="244" width="296" height="170" rx="12" fill="#0d1428"/>
+    <rect x="468" y="260" width="264" height="28" rx="7" fill="#253453"/>
+    <circle cx="483" cy="274" r="5" fill="#9c91ff"/><text x="497" y="278" fill="#e7eaff" font-size="11" font-weight="600">ARCHIVOS PROPIOS</text>
+    <g>
+      <rect x="468" y="300" width="264" height="28" rx="6" fill="#202c4a"/><circle cx="484" cy="314" r="8" fill="#7e73db"/><path d="M482 309v10l7-5z" fill="#fff"/><rect x="501" y="310" width="92" height="4" rx="2" fill="#e4e8f7"/><rect x="501" y="318" width="58" height="3" rx="1" fill="#8492b3"/>
+      <rect x="468" y="335" width="264" height="28" rx="6" fill="#202c4a"/><circle cx="484" cy="349" r="8" fill="#4baec8"/><path d="M482 344v10l7-5z" fill="#fff"/><rect x="501" y="345" width="114" height="4" rx="2" fill="#e4e8f7"/><rect x="501" y="353" width="68" height="3" rx="1" fill="#8492b3"/>
+      <rect x="468" y="370" width="264" height="28" rx="6" fill="#202c4a"/><circle cx="484" cy="384" r="8" fill="#d58e68"/><path d="M482 379v10l7-5z" fill="#fff"/><rect x="501" y="380" width="82" height="4" rx="2" fill="#e4e8f7"/><rect x="501" y="388" width="73" height="3" rx="1" fill="#8492b3"/>
+    </g>
+    <text x="452" y="459" fill="#fff" font-size="23" font-weight="700">Tu colección local</text>
+    <text x="452" y="491" fill="#c5c9dc" font-size="15">Biblioteca independiente de YouTube</text>
+    <text x="452" y="516" fill="#c5c9dc" font-size="15">Music, con lectura de metadatos,</text>
+    <text x="452" y="541" fill="#c5c9dc" font-size="15">letras y soporte para MP3.</text>
+    <rect x="452" y="574" width="130" height="26" rx="13" fill="#23465a"/><text x="517" y="592" fill="#c8f2ff" text-anchor="middle" font-size="12" font-weight="700">BIBLIOTECA LOCAL</text>
+  </g>
+  <g>
+    <rect x="824" y="244" width="296" height="170" rx="12" fill="#0d1428"/>
+    <rect x="840" y="260" width="72" height="72" rx="9" fill="url(#cover)"/>
+    <path d="M859 311l14-34 20 34z" fill="#fff" opacity=".7"/>
+    <rect x="925" y="263" width="170" height="7" rx="3" fill="#f0f2ff"/>
+    <rect x="925" y="279" width="118" height="5" rx="2" fill="#9aa8c8"/>
+    <rect x="840" y="347" width="255" height="6" rx="3" fill="#364363"/>
+    <rect x="840" y="347" width="176" height="6" rx="3" fill="url(#accent)"/>
+    <text x="840" y="377" fill="#c6ccdf" font-size="11">TAMAÑO DEL TEXTO</text>
+    <rect x="840" y="388" width="255" height="5" rx="2" fill="#364363"/><circle cx="968" cy="390" r="9" fill="#a69cff"/>
+    <text x="1095" y="407" fill="#a9a4ff" text-anchor="end" font-size="11" font-weight="700">125–170 %</text>
+    <text x="824" y="459" fill="#fff" font-size="23" font-weight="700">Song info ampliado</text>
+    <text x="824" y="491" fill="#c5c9dc" font-size="15">Consulta automática al abrir la sección,</text>
+    <text x="824" y="516" fill="#c5c9dc" font-size="15">datos musicales bajo demanda y texto</text>
+    <text x="824" y="541" fill="#c5c9dc" font-size="15">ajustable para una lectura cómoda.</text>
+    <rect x="824" y="574" width="142" height="26" rx="13" fill="#49345e"/><text x="895" y="592" fill="#e8d6ff" text-anchor="middle" font-size="12" font-weight="700">NOVEDAD 0.5.2</text>
+  </g>
+  <text x="64" y="674" fill="#aeb8d2" font-size="14">Aplicación nativa en Rust · Diseño conceptual de funciones · No representa capturas literales de la aplicación.</text>
+  <text x="1138" y="674" fill="#a9a4ff" font-size="14" text-anchor="end" font-weight="700">AERI 0.5.2</text>
+</g>
+</svg>
