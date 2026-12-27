@@ -70,3 +70,11 @@ song-info-role-engineer = Ingeniería de audio
 song-info-role-mixing = Mezcla
 song-info-role-mastering = Masterización
 song-info-role-remixer = Remezcla
+
+song-info-context = Contexto y reseña de la comunidad
+song-info-context-published = Publicado en Last.fm
+song-info-community-tags = Etiquetas de la comunidad
+song-info-listeners = Oyentes registrados
+song-info-playcount = Reproducciones registradas
+song-info-source-musicbrainz = Fuente de créditos: MusicBrainz
+song-info-source-lastfm = Fuente de contexto: Last.fm
