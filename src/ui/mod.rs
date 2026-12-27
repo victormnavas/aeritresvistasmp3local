@@ -2755,10 +2755,15 @@ impl eframe::App for App {
         let imported_local = self.local_imported.lock().unwrap().take();
         if let Some(tracks) = imported_local {
             for (track, entry) in tracks {
-                if let Some(catalog) = self.local_catalog.as_mut()
-                    && let Err(error) = catalog.upsert_track(&entry)
-                {
-                    log::warn!("could not index local track {}: {error:#}", track.id);
+                if let Some(catalog) = self.local_catalog.as_mut() {
+                    if let Err(error) = catalog.upsert_track(&entry) {
+                        log::warn!("could not index local track {}: {error:#}", track.id);
+                    }
+                    if let Some(folder) = entry.path.parent() {
+                        if let Err(error) = catalog.add_folder(folder) {
+                            log::warn!("could not register local music folder {}: {error:#}", folder.display());
+                        }
+                    }
                 }
                 if let Some(saved) = self.own_files.iter_mut().find(|saved| saved.id == track.id) {
                     *saved = track;
