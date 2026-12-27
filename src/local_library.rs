@@ -235,8 +235,7 @@ impl LocalLibrary {
               bitrate_kbps=excluded.bitrate_kbps, sample_rate=excluded.sample_rate,
               bit_depth=excluded.bit_depth, channels=excluded.channels,
               last_played_ms=coalesce(excluded.last_played_ms, local_tracks.last_played_ms),
-              play_count=max(excluded.play_count, local_tracks.play_count),
-              rating=excluded.rating, favorite=excluded.favorite",
+              play_count=max(excluded.play_count, local_tracks.play_count)",
             params![
                 track.id, path, track.title, track.artist, track.album, track.album_artist,
                 track.composer, track.year, track.release_date, track.track_number,
@@ -694,8 +693,13 @@ mod tests {
         library.set_favorite("local:one", true).unwrap();
         library.set_rating("local:one", 5).unwrap();
 
+        // A metadata rescan with default preference fields must not erase user choices.
+        song.title = "Updated title".into();
+        library.upsert_track(&song).unwrap();
+
         assert_eq!(library.tracks_in_folder(&folder, true).unwrap().len(), 1);
         let saved = &library.tracks().unwrap()[0];
+        assert_eq!(saved.title, "Updated title");
         assert_eq!(saved.play_count, 1);
         assert!(saved.favorite);
         assert_eq!(saved.rating, 5);
