@@ -715,6 +715,10 @@ pub struct App {
     own_files: Vec<Track>,
     /// Durable SQLite index for local files; the legacy settings snapshot remains a fallback.
     local_catalog: Option<crate::local_library::LocalLibrary>,
+    /// Cached catalog metadata; refreshed only at startup and after an import, never per frame.
+    local_catalog_snapshot: Vec<crate::local_library::LocalTrack>,
+    /// Current local-library view: all tracks, favorites, or recently added.
+    local_library_view: usize,
     /// Imported tracks being prepared on a worker thread.
     local_imported: LocalImportQueue,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
@@ -1492,6 +1496,7 @@ impl App {
                 Err(error) => log::warn!("could not load local music catalog: {error:#}"),
             }
         }
+        let local_catalog_snapshot = local_catalog.as_ref().and_then(|catalog| catalog.tracks().ok()).unwrap_or_default();
         let mut app = Self {
             song_sound: song_sound::SongSound::load(backend.data_dir()),
             backend,
@@ -1583,6 +1588,8 @@ impl App {
             downloads: None,
             own_files,
             local_catalog,
+            local_catalog_snapshot,
+            local_library_view: 0,
             local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
@@ -2748,6 +2755,12 @@ impl eframe::App for App {
                     *saved = track;
                 } else {
                     self.own_files.push(track);
+                }
+            }
+            if let Some(catalog) = self.local_catalog.as_ref() {
+                match catalog.tracks() {
+                    Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+                    Err(error) => log::warn!("could not refresh local catalog view: {error:#}"),
                 }
             }
         }
