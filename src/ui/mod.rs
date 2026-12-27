@@ -321,6 +321,8 @@ pub enum Action {
     LikeHeard { like: bool, video_id: String, generation: u64 },
     /// Like (or unlike) a selection of songs.
     LikeMany(Vec<Track>, bool),
+    /// Toggle favorites in the independent local catalog, never YouTube Music likes.
+    LocalFavorite(Vec<String>, bool),
     Dislike(Track),
     RemoveLike(Track),
     RemoveDislike(String),
