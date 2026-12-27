@@ -36,6 +36,7 @@ mod jam;
 mod innertube;
 mod jsc;
 mod heatmap;
+mod gemini;
 mod history;
 mod hook;
 mod lastfm;
