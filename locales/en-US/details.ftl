@@ -72,3 +72,11 @@ song-info-role-engineer = Audio engineer
 song-info-role-mixing = Mixing
 song-info-role-mastering = Mastering
 song-info-role-remixer = Remixer
+
+song-info-context = Community context
+song-info-context-published = Published on Last.fm
+song-info-community-tags = Community tags
+song-info-listeners = Listeners
+song-info-playcount = Plays
+song-info-source-musicbrainz = Credits source: MusicBrainz
+song-info-source-lastfm = Context source: Last.fm
