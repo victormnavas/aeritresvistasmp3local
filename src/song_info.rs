@@ -32,6 +32,12 @@ pub struct SongMetadata {
     pub community_tags: Vec<String>,
     pub listeners: Option<u64>,
     pub playcount: Option<u64>,
+    pub wikipedia_song_title: Option<String>,
+    pub wikipedia_song_summary: Option<String>,
+    pub wikipedia_song_url: Option<String>,
+    pub wikipedia_artist_title: Option<String>,
+    pub wikipedia_artist_summary: Option<String>,
+    pub wikipedia_artist_url: Option<String>,
     work_id: Option<String>,
 }
 
@@ -224,12 +230,83 @@ fn apply_lastfm(metadata: &mut SongMetadata, value: &Value) {
     metadata.community_tags.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
 }
 
+
+#[derive(Clone, Debug)]
+struct WikipediaSummary {
+    title: String,
+    extract: String,
+    url: String,
+}
+
+/// Read a short, introductory Wikipedia extract only after the listener asks for Song info.
+/// Search results are accepted only when their page title matches the requested subject.
+async fn wikipedia_summary(
+    http: &reqwest::Client,
+    query: &str,
+    expected: &str,
+    suffixes: &[&str],
+    required_mention: Option<&str>,
+) -> anyhow::Result<Option<WikipediaSummary>> {
+    if expected.trim().is_empty() {
+        return Ok(None);
+    }
+    let mut url = url::Url::parse("https://en.wikipedia.org/w/api.php")?;
+    url.query_pairs_mut()
+        .append_pair("action", "query")
+        .append_pair("generator", "search")
+        .append_pair("gsrsearch", query)
+        .append_pair("gsrnamespace", "0")
+        .append_pair("gsrlimit", "6")
+        .append_pair("prop", "extracts|info")
+        .append_pair("exintro", "1")
+        .append_pair("explaintext", "1")
+        .append_pair("exchars", "1800")
+        .append_pair("inprop", "url")
+        .append_pair("format", "json");
+    let value = get_json_with(http, &url).await?;
+    let wanted = normalize(expected);
+    let mention = required_mention.map(normalize).unwrap_or_default();
+    let pages = value["query"]["pages"].as_object();
+    let Some(pages) = pages else { return Ok(None) };
+    let mut candidates = pages.values().filter_map(|page| {
+        let title = page["title"].as_str()?.trim();
+        let title_key = normalize(title);
+        let exact = title_key == wanted;
+        let qualified = suffixes.iter().any(|suffix| title_key == format!("{wanted}{}", normalize(suffix)));
+        if !exact && !qualified { return None; }
+        let extract = page["extract"].as_str()?.trim();
+        if extract.is_empty() { return None; }
+        if !mention.is_empty() && !normalize(extract).contains(&mention) { return None; }
+        let url = page["fullurl"].as_str()?.to_owned();
+        Some((if exact { 0usize } else { 1usize }, WikipediaSummary {
+            title: title.to_owned(),
+            extract: extract.to_owned(),
+            url,
+        }))
+    }).collect::<Vec<_>>();
+    candidates.sort_by_key(|(rank, _)| *rank);
+    Ok(candidates.into_iter().next().map(|(_, page)| page))
+}
+
+async fn get_json_with(http: &reqwest::Client, url: &url::Url) -> anyhow::Result<Value> {
+    let response = http
+        .get(url.clone())
+        .header(reqwest::header::USER_AGENT, USER_AGENT)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .timeout(Duration::from_secs(10))
+        .send().await?
+        .error_for_status()?;
+    Ok(response.json().await?)
+}
+
 fn has_information(metadata: &SongMetadata) -> bool {
     metadata.musicbrainz_url.is_some()
         || metadata.context_summary.is_some()
         || !metadata.community_tags.is_empty()
         || metadata.listeners.is_some()
         || metadata.playcount.is_some()
+        || metadata.wikipedia_song_summary.is_some()
+        || metadata.wikipedia_artist_summary.is_some()
 }
 
 /// Find catalogue and community context only when the user opens Song info.
@@ -315,6 +392,29 @@ pub async fn lookup(title: &str, artist: &str) -> anyhow::Result<Option<Arc<Song
         }
         Ok(None) => {}
         Err(error) => log::debug!("Last.fm track context unavailable: {error:#}"),
+    }
+
+    // Wikipedia adds editorial context for the song and artist. Like the other sources,
+    // it is strictly on-demand and cached with this recording; ambiguous title matches
+    // are rejected rather than presenting an unrelated article.
+    let wiki_http = crate::proxy::http();
+    let song_query = format!("\"{}\" \"{}\" song", title, artist);
+    let artist_query = format!("\"{}\"", artist);
+    let (song_wiki, artist_wiki) = tokio::join!(
+        wikipedia_summary(&wiki_http, &song_query, title, &["song"], Some(artist)),
+        wikipedia_summary(&wiki_http, &artist_query, artist, &["musician", "singer", "band", "rapper", "composer", "producer"], None),
+    );
+    if let Ok(Some(wiki)) = song_wiki {
+        let metadata = parsed.get_or_insert_with(SongMetadata::default);
+        metadata.wikipedia_song_title = Some(wiki.title);
+        metadata.wikipedia_song_summary = Some(wiki.extract);
+        metadata.wikipedia_song_url = Some(wiki.url);
+    }
+    if let Ok(Some(wiki)) = artist_wiki {
+        let metadata = parsed.get_or_insert_with(SongMetadata::default);
+        metadata.wikipedia_artist_title = Some(wiki.title);
+        metadata.wikipedia_artist_summary = Some(wiki.extract);
+        metadata.wikipedia_artist_url = Some(wiki.url);
     }
 
     let found = parsed.filter(has_information).map(Arc::new);
