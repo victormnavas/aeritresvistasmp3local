@@ -1021,8 +1021,17 @@ struct SongInfoDialogData<'a> {
 fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
     let SongInfoDialogData { track, credits, album, artist, metadata, metadata_requested, tab, audio } = data;
     ui.style_mut().interaction.selectable_labels = true;
-    let line = |ui: &mut Ui, text: &str, font: egui::FontId, color: Color32| {
+    // Keep the reader's preferred size for this session; the larger default makes
+    // Song info comfortable to read without changing the rest of the application.
+    let scale_id = egui::Id::new("song-info-text-scale");
+    let mut text_scale = ui.ctx().data(|data| data.get_temp::<f32>(scale_id)).unwrap_or(1.25);
+    let line = |ui: &mut Ui, text: &str, mut font: egui::FontId, color: Color32| {
+        font.size *= text_scale;
         ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(color)).wrap());
+    };
+    let field = |ui: &mut Ui, label: &str| {
+        ui.label(egui::RichText::new(label).font(theme::semibold(13.0 * text_scale)).color(theme::text_dim()));
+        ui.add_space(8.0);
     };
 
     egui::Frame::new()
@@ -1064,6 +1073,13 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
             }
         }
     });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Aa · Tamaño del texto").color(theme::text_dim()));
+        ui.add(egui::Slider::new(&mut text_scale, 1.0..=1.7).step_by(0.05).show_value(false));
+        ui.label(format!("{:.0}%", text_scale * 100.0));
+    });
+    ui.ctx().data_mut(|data| data.insert_temp(scale_id, text_scale));
     ui.add_space(10.0);
     let tall = (ui.ctx().content_rect().height() - 300.0).clamp(130.0, 440.0);
     egui::ScrollArea::vertical().max_height(tall).auto_shrink([false, true]).show(ui, |ui| {
@@ -1074,7 +1090,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                     .corner_radius(egui::CornerRadius::same(10))
                     .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
-                        field_label(ui, crate::tr!("ui-duration"));
+                        field(ui, crate::tr!("ui-duration"));
                         if let Some(duration) = track.duration {
                             line(ui, &super::fmt_time(duration), theme::semibold(14.0), theme::text());
                         } else {
@@ -1082,7 +1098,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                         }
                         if let Some(number) = track.track_nr {
                             ui.add_space(8.0);
-                            field_label(ui, crate::tr!("ui-track"));
+                            field(ui, crate::tr!("ui-track"));
                             line(ui, &number.to_string(), theme::regular(13.0), theme::text());
                         }
                         if track.explicit {
@@ -1104,7 +1120,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                             .corner_radius(egui::CornerRadius::same(10))
                             .inner_margin(egui::Margin::same(12))
                             .show(ui, |ui| {
-                                field_label(ui, "Sobre esta canción");
+                                field(ui, "Sobre esta canción");
                                 line(ui, summary, theme::regular(13.0), theme::text());
                                 if let Some(url) = source {
                                     ui.add_space(6.0);
@@ -1120,7 +1136,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                     .corner_radius(egui::CornerRadius::same(10))
                     .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
-                        field_label(ui, "Información de esta canción");
+                        field(ui, "Información de esta canción");
                         match metadata {
                             SongInfoMetadata::None => {
                                 line(ui, "Consulta fuentes musicales y Wikipedia para encontrar información sobre este tema.", theme::regular(12.5), theme::text_dim());
@@ -1167,7 +1183,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                                 ui.separator();
                                 ui.add_space(8.0);
                             }
-                            field_label(ui, &credit.role);
+                            field(ui, &credit.role);
                             for name in &credit.names {
                                 line(ui, name, theme::regular(13.5), theme::text());
                             }
@@ -1193,22 +1209,22 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                             .inner_margin(egui::Margin::same(12))
                             .show(ui, |ui| {
                                 if let Some(date) = &info.release_date {
-                                    field_label(ui, crate::tr!("song-info-release-date"));
+                                    field(ui, crate::tr!("song-info-release-date"));
                                     line(ui, date, theme::regular(13.5), theme::text());
                                     ui.add_space(8.0);
                                 }
                                 if let Some(release) = &info.release_title {
-                                    field_label(ui, crate::tr!("song-info-release"));
+                                    field(ui, crate::tr!("song-info-release"));
                                     line(ui, release, theme::regular(13.0), theme::text());
                                     ui.add_space(8.0);
                                 }
                                 if let Some(label) = &info.label {
-                                    field_label(ui, crate::tr!("song-info-label"));
+                                    field(ui, crate::tr!("song-info-label"));
                                     line(ui, label, theme::regular(13.0), theme::text());
                                     ui.add_space(8.0);
                                 }
                                 if let Some(language) = &info.language {
-                                    field_label(ui, crate::tr!("song-info-language"));
+                                    field(ui, crate::tr!("song-info-language"));
                                     let language = match language.as_str() {
                                         "eng" => "English",
                                         "spa" => "Spanish",
@@ -1225,35 +1241,35 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                                     ui.add_space(8.0);
                                 }
                                 if !info.genres.is_empty() {
-                                    field_label(ui, crate::tr!("song-info-genres"));
+                                    field(ui, crate::tr!("song-info-genres"));
                                     line(ui, &info.genres.join(" · "), theme::regular(13.0), theme::text());
                                     ui.add_space(8.0);
                                 }
                                 if let Some(version) = &info.disambiguation {
-                                    field_label(ui, crate::tr!("song-info-version"));
+                                    field(ui, crate::tr!("song-info-version"));
                                     line(ui, version, theme::regular(13.0), theme::text());
                                     ui.add_space(8.0);
                                 }
                                 if !info.isrcs.is_empty() {
-                                    field_label(ui, "ISRC");
+                                    field(ui, "ISRC");
                                     line(ui, &info.isrcs.join(", "), theme::regular(12.0), theme::text_dim());
                                     ui.add_space(8.0);
                                 }
                                 if let Some(summary) = &info.context_summary {
                                     ui.separator();
                                     ui.add_space(8.0);
-                                    field_label(ui, crate::tr!("song-info-context"));
+                                    field(ui, crate::tr!("song-info-context"));
                                     line(ui, summary, theme::regular(13.0), theme::text());
                                     if let Some(published) = &info.context_published {
                                         ui.add_space(6.0);
-                                        field_label(ui, crate::tr!("song-info-context-published"));
+                                        field(ui, crate::tr!("song-info-context-published"));
                                         line(ui, published, theme::regular(12.0), theme::text_dim());
                                     }
                                 }
                                 if let Some(summary) = &info.wikipedia_song_summary {
                                     ui.separator();
                                     ui.add_space(8.0);
-                                    field_label(ui, "Wikipedia · canción");
+                                    field(ui, "Wikipedia · canción");
                                     line(ui, summary, theme::regular(13.0), theme::text());
                                     if let Some(url) = &info.wikipedia_song_url {
                                         ui.add_space(4.0);
@@ -1263,7 +1279,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                                 if let Some(summary) = &info.wikipedia_artist_summary {
                                     ui.separator();
                                     ui.add_space(8.0);
-                                    field_label(ui, "Wikipedia · artista");
+                                    field(ui, "Wikipedia · artista");
                                     line(ui, summary, theme::regular(13.0), theme::text());
                                     if let Some(url) = &info.wikipedia_artist_url {
                                         ui.add_space(4.0);
@@ -1272,23 +1288,23 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                                 }
                                 if !info.community_tags.is_empty() {
                                     ui.add_space(8.0);
-                                    field_label(ui, crate::tr!("song-info-community-tags"));
+                                    field(ui, crate::tr!("song-info-community-tags"));
                                     line(ui, &info.community_tags.join(" · "), theme::regular(13.0), theme::text());
                                 }
                                 if let Some(listeners) = info.listeners {
                                     ui.add_space(8.0);
-                                    field_label(ui, crate::tr!("song-info-listeners"));
+                                    field(ui, crate::tr!("song-info-listeners"));
                                     line(ui, &listeners.to_string(), theme::regular(13.0), theme::text());
                                 }
                                 if let Some(playcount) = info.playcount {
                                     ui.add_space(8.0);
-                                    field_label(ui, crate::tr!("song-info-playcount"));
+                                    field(ui, crate::tr!("song-info-playcount"));
                                     line(ui, &playcount.to_string(), theme::regular(13.0), theme::text());
                                 }
                                 if !info.credits.is_empty() {
                                     ui.separator();
                                     ui.add_space(8.0);
-                                    field_label(ui, crate::tr!("song-info-contributors"));
+                                    field(ui, crate::tr!("song-info-contributors"));
                                     for credit in &info.credits {
                                         ui.add_space(7.0);
                                         let role = match credit.role.as_str() {
@@ -1304,7 +1320,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                                             "Remixer" => crate::tr!("song-info-role-remixer"),
                                             other => other,
                                         };
-                                        field_label(ui, role);
+                                        field(ui, role);
                                         line(ui, &credit.name, theme::regular(13.0), theme::text());
                                     }
                                 }
@@ -1366,11 +1382,11 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                             });
                         if let Some(description) = &info.description {
                             ui.add_space(12.0);
-                            field_label(ui, crate::tr!("ui-description"));
+                            field(ui, crate::tr!("ui-description"));
                             line(ui, description, theme::regular(13.0), theme::text_dim());
                         }
                         ui.add_space(14.0);
-                        field_label(ui, crate::tr!("ui-tracklist"));
+                        field(ui, crate::tr!("ui-tracklist"));
                         for (index, song) in info.tracks.iter().enumerate() {
                             ui.horizontal(|ui| {
                                 let number = song.track_nr.map_or(index + 1, usize::from);
@@ -1441,7 +1457,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                             });
                         if let Some(description) = &info.description {
                             ui.add_space(12.0);
-                            field_label(ui, crate::tr!("ui-description"));
+                            field(ui, crate::tr!("ui-description"));
                             line(ui, description, theme::regular(13.0), theme::text_dim());
                         }
                         if let SongInfoMetadata::Loaded(Some(metadata)) = metadata
@@ -1449,7 +1465,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                             && let Some(summary) = &metadata.wikipedia_artist_summary
                         {
                             ui.add_space(12.0);
-                            field_label(ui, "Biografía · Wikipedia");
+                            field(ui, "Biografía · Wikipedia");
                             line(ui, summary, theme::regular(13.0), theme::text_dim());
                             if let Some(url) = &metadata.wikipedia_artist_url {
                                 ui.add_space(4.0);
@@ -1458,18 +1474,18 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                         }
                         if !info.top.is_empty() {
                             ui.add_space(14.0);
-                            field_label(ui, crate::tr!("ui-top-songs"));
+                            field(ui, crate::tr!("ui-top-songs"));
                             for (index, song) in info.top.iter().take(8).enumerate() {
                                 line(ui, &format!("{}. {}", index + 1, song.title), theme::regular(12.5), theme::text());
                                 ui.add_space(4.0);
                             }
                         }
                         ui.add_space(12.0);
-                        field_label(ui, crate::tr!("ui-discography"));
+                        field(ui, crate::tr!("ui-discography"));
                         for shelf in info.releases.iter().take(4) {
                             if shelf.cards.is_empty() { continue; }
                             ui.add_space(7.0);
-                            field_label(ui, &shelf.title);
+                            field(ui, &shelf.title);
                             for release in shelf.cards.iter().take(4) {
                                 line(ui, &release.title, theme::regular(12.5), theme::text());
                             }
@@ -1480,7 +1496,7 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                 }
             }
             SongInfoTab::Audio => {
-                field_label(ui, crate::tr!("ui-audio-quality"));
+                field(ui, crate::tr!("ui-audio-quality"));
                 if let Some(audio) = audio {
                     if let Some(details) = audio.full() {
                         line(ui, &details, theme::semibold(14.0), theme::text());
