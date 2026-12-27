@@ -1452,6 +1452,41 @@ impl App {
                 None
             }
         };
+        // Merge the durable catalog with the legacy snapshot. SQLite contributes tracks
+        // that may have been indexed after the last JSON save; the snapshot remains a
+        // recovery source if an earlier catalog write failed.
+        let mut own_files: Vec<Track> = get("own_files")
+            .and_then(|j| serde_json::from_str::<Vec<Track>>(&j).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|track| track.id.strip_prefix("local:").is_some_and(|path| std::path::Path::new(path).is_file()))
+            .collect();
+        if let Some(catalog) = local_catalog.as_ref() {
+            match catalog.tracks() {
+                Ok(indexed) => {
+                    for local in indexed {
+                        if !std::path::Path::new(&local.path).is_file() {
+                            continue;
+                        }
+                        let track = Track {
+                            id: local.id.clone(),
+                            title: local.title,
+                            artists: local.artist.into_iter().map(|name| crate::model::Link { name, id: None }).collect(),
+                            album: local.album.map(|name| crate::model::Link { name, id: None }),
+                            duration: local.duration_seconds.map(|seconds| seconds.min(u64::from(u32::MAX)) as u32),
+                            track_nr: local.track_number.map(|number| number.min(u32::from(u16::MAX)) as u16),
+                            ..Default::default()
+                        };
+                        if let Some(existing) = own_files.iter_mut().find(|saved| saved.id == track.id) {
+                            *existing = track;
+                        } else {
+                            own_files.push(track);
+                        }
+                    }
+                }
+                Err(error) => log::warn!("could not load local music catalog: {error:#}"),
+            }
+        }
         let mut app = Self {
             song_sound: song_sound::SongSound::load(backend.data_dir()),
             backend,
@@ -1541,7 +1576,7 @@ impl App {
             history: None,
             uploads: None,
             downloads: None,
-            own_files: get("own_files").and_then(|j| serde_json::from_str::<Vec<Track>>(&j).ok()).unwrap_or_default().into_iter().filter(|track| track.id.strip_prefix("local:").is_some_and(|path| std::path::Path::new(path).is_file())).collect(),
+            own_files,
             local_catalog,
             local_imported: Default::default(),
             downloads_seen: 0,
