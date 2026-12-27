@@ -240,6 +240,15 @@ impl App {
             Action::PlayOffline(tracks, i) => {
                 self.queue_source = None;
                 self.queue_list = self.page_queue_list();
+                if let Some(track) = tracks.get(i).filter(|track| track.id.starts_with("local:")) {
+                    if let Some(catalog) = self.local_catalog.as_mut() {
+                        if let Err(error) = catalog.record_play(&track.id) {
+                            log::warn!("record local playback {}: {error:#}", track.id);
+                        } else if let Ok(snapshot) = catalog.tracks() {
+                            self.local_catalog_snapshot = snapshot;
+                        }
+                    }
+                }
                 self.play_offline_list(tracks, i);
             }
             Action::PlayAll(tracks) => {
