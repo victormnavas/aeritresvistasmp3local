@@ -60,7 +60,6 @@ song-info-language = Language
 song-info-genres = Genres
 song-info-version = Version / disambiguation
 song-info-contributors = Additional credits
-song-info-source = View source: MusicBrainz
 
 song-info-role-composer = Composer
 song-info-role-lyricist = Lyricist
