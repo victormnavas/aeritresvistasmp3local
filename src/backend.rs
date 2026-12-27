@@ -3029,12 +3029,11 @@ impl Backend {
             lyrics::Sync::None => 2,
         });
         let timed_found = set.sources.iter().any(|lyric| lyric.sync != lyrics::Sync::None && lyrics::usable(lyric));
-        if timed_found {
-            if let Some(plain) = embedded {
-                if lyrics::usable(&plain) {
-                    set.sources.push(plain);
-                }
-            }
+        if timed_found
+            && let Some(plain) = embedded.as_ref()
+            && lyrics::usable(plain)
+        {
+            set.sources.push(plain.clone());
         } else if let Some(plain) = embedded {
             return (LyricsSet { sources: vec![plain], incomplete: false }, false);
         }
