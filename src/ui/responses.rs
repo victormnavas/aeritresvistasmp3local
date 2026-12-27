@@ -952,6 +952,16 @@ impl App {
                     *artist = found.map_or(SongInfoArtist::Failed, SongInfoArtist::Loaded);
                 }
             }
+            Resp::SongInfoMetadata { video_id, metadata: found } => {
+                if let Some(Dialog::SongInfo { track, metadata, .. }) = &mut self.dialog
+                    && track.id == video_id
+                {
+                    *metadata = match found {
+                        Ok(found) => SongInfoMetadata::Loaded(found),
+                        Err(_) => SongInfoMetadata::Failed,
+                    };
+                }
+            }
             Resp::Collaboration(c) => {
                 if let Some(Dialog::Collaborate { id, info, busy, .. }) = &mut self.dialog
                     && *id == c.playlist_id
