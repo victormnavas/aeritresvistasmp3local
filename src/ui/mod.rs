@@ -88,6 +88,11 @@ use dev::{dev_screenshot, dev_var};
 use dialogs::text_field;
 pub use queue::Repeat;
 
+/// One playback track paired with its richer local-catalog metadata.
+type LocalImportItem = (Track, crate::local_library::LocalTrack);
+type LocalImportBatch = Vec<LocalImportItem>;
+type LocalImportQueue = Arc<std::sync::Mutex<Option<LocalImportBatch>>>;
+
 #[derive(Clone, PartialEq, Hash, Debug)]
 pub enum Page {
     Home,
@@ -711,7 +716,7 @@ pub struct App {
     /// Durable SQLite index for local files; the legacy settings snapshot remains a fallback.
     local_catalog: Option<crate::local_library::LocalLibrary>,
     /// Imported tracks being prepared on a worker thread.
-    local_imported: Arc<std::sync::Mutex<Option<Vec<(Track, crate::local_library::LocalTrack)>>>>,
+    local_imported: LocalImportQueue,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
     downloads_seen: usize,
     offline_playlists: offline_playlists::Snapshots,
