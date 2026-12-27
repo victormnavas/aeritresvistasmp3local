@@ -624,6 +624,18 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                             if button(ui, crate::tr!("ui-add-playlist"), icon::LIST_PLUS, true).clicked() {
                                 acts.push(Action::AddToPlaylist(picked.clone()));
                             }
+                            if matches!(page, Page::Library(LibTab::OwnFiles)) {
+                                let local_ids: Vec<String> = picked.iter().filter(|track| track.id.starts_with("local:")).map(|track| track.id.clone()).collect();
+                                if !local_ids.is_empty() {
+                                    let favorite_ids: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                                        .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                                    let remove = local_ids.iter().all(|id| favorite_ids.contains(id.as_str()));
+                                    let label = if remove { "Quitar de favoritos" } else { "Añadir a favoritos" };
+                                    if button(ui, label, icon::HEART, false).clicked() {
+                                        acts.push(Action::LocalFavorite(local_ids, !remove));
+                                    }
+                                }
+                            }
                             if own && button(ui, crate::tr!("ui-remove-playlist"), icon::LIST_MINUS, false).clicked() {
                                 acts.push(Action::RemoveFromPlaylist(app.selection.rows.iter().copied().collect()));
                             }
