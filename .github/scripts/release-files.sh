@@ -5,27 +5,40 @@
 # Arch package may be missing (the release goes ahead without one whose build failed), but
 # not empty. Run by the release workflow before it publishes.
 #
-#   bash .github/scripts/release-files.sh <version> <dir>
+#   bash .github/scripts/release-files.sh <version> <dir> [all|windows-x64]
 #
 # src/update.rs asks for the same names (a test there lists the old ones).
 set -euo pipefail
 
 version=${1:?usage: release-files.sh <version> <dir>}
 dir=${2:?usage: release-files.sh <version> <dir>}
+target=${3:-all}
 deb=${version/-nightly./+nightly.}
 dotted=${version//-/.}
-required=(
-  "-setup-$version.exe" "-setup-$version-arm64.exe"
-  "-portable-$version.zip" "-portable-$version-arm64.zip"
-  "-setup-$version-macos-aarch64.dmg" "-setup-$version-macos-x86_64.dmg"
-  "-portable-$version-macos-aarch64.zip" "-portable-$version-macos-x86_64.zip"
-  "-$version-linux-x86_64.tar.gz" "-portable-$version-linux-x86_64.tar.gz"
-  "_${deb}_amd64.deb"
-)
-optional=(
-  "-$version-linux-x86_64.AppImage"
-  "-$dotted-1.x86_64.rpm" "-$dotted-1-x86_64.pkg.tar.zst"
-)
+case "$target" in
+  windows-x64)
+    required=("-setup-$version.exe" "-portable-$version.zip")
+    optional=()
+    ;;
+  all)
+    required=(
+      "-setup-$version.exe" "-setup-$version-arm64.exe"
+      "-portable-$version.zip" "-portable-$version-arm64.zip"
+      "-setup-$version-macos-aarch64.dmg" "-setup-$version-macos-x86_64.dmg"
+      "-portable-$version-macos-aarch64.zip" "-portable-$version-macos-x86_64.zip"
+      "-$version-linux-x86_64.tar.gz" "-portable-$version-linux-x86_64.tar.gz"
+      "_${deb}_amd64.deb"
+    )
+    optional=(
+      "-$version-linux-x86_64.AppImage"
+      "-$dotted-1.x86_64.rpm" "-$dotted-1-x86_64.pkg.tar.zst"
+    )
+    ;;
+  *)
+    echo "::error::unknown release target: $target" >&2
+    exit 2
+    ;;
+esac
 failed=0
 for file in "${required[@]}" "${optional[@]}"; do
   if [ -s "$dir/aeri$file" ]; then
