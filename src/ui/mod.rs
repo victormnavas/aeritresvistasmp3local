@@ -711,7 +711,7 @@ pub struct App {
     /// Durable SQLite index for local files; the legacy settings snapshot remains a fallback.
     local_catalog: Option<crate::local_library::LocalLibrary>,
     /// Imported tracks being prepared on a worker thread.
-    local_imported: Arc<std::sync::Mutex<Option<Vec<Track>>>>,
+    local_imported: Arc<std::sync::Mutex<Option<Vec<(Track, crate::local_library::LocalTrack)>>>>,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
     downloads_seen: usize,
     offline_playlists: offline_playlists::Snapshots,
@@ -2733,14 +2733,15 @@ impl eframe::App for App {
         }
         let imported_local = self.local_imported.lock().unwrap().take();
         if let Some(tracks) = imported_local {
-            for track in tracks {
-                if let Some(entry) = local_catalog_entry(&track)
-                    && let Some(catalog) = self.local_catalog.as_mut()
+            for (track, entry) in tracks {
+                if let Some(catalog) = self.local_catalog.as_mut()
                     && let Err(error) = catalog.upsert_track(&entry)
                 {
                     log::warn!("could not index local track {}: {error:#}", track.id);
                 }
-                if !self.own_files.iter().any(|saved| saved.id == track.id) {
+                if let Some(saved) = self.own_files.iter_mut().find(|saved| saved.id == track.id) {
+                    *saved = track;
+                } else {
                     self.own_files.push(track);
                 }
             }
