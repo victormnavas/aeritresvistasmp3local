@@ -1140,13 +1140,9 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
                             }
                             SongInfoMetadata::Loaded(None) => {
                                 line(ui, "No se encontró información fiable y coincidente para esta canción.", theme::regular(12.5), theme::text_dim());
-                                ui.add_space(8.0);
-                                if ui.button("Buscar otra vez").clicked() { *metadata_requested = true; }
                             }
                             SongInfoMetadata::Loaded(Some(_)) => {
                                 line(ui, "Se encontraron datos. Puedes consultar sus detalles y fuentes en la pestaña «Detalles».", theme::regular(12.5), theme::text_dim());
-                                ui.add_space(8.0);
-                                if ui.small_button("Actualizar búsqueda").clicked() { *metadata_requested = true; }
                             }
                         }
                     });
