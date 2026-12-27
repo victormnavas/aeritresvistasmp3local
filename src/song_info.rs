@@ -13,7 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 
 const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 const CACHE_LIMIT: usize = 48;
-const USER_AGENT: &str = "Aeri/0.5.1 (https://github.com/victormnavas/aeritresvistasmp3local)";
+const USER_AGENT: &str = "Aeri/0.5.2 (https://github.com/victormnavas/aeritresvistasmp3local)";
 
 #[derive(Clone, Debug, Default)]
 pub struct SongMetadata {
