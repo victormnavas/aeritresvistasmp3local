@@ -1025,6 +1025,13 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
     // Song info comfortable to read without changing the rest of the application.
     let scale_id = egui::Id::new("song-info-text-scale");
     let mut text_scale = ui.ctx().data(|data| data.get_temp::<f32>(scale_id)).unwrap_or(1.25);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Aa · Tamaño del texto").color(theme::text_dim()));
+        ui.add(egui::Slider::new(&mut text_scale, 1.0..=1.7).step_by(0.05).show_value(false));
+        ui.label(format!("{:.0}%", text_scale * 100.0));
+    });
+    ui.ctx().data_mut(|data| data.insert_temp(scale_id, text_scale));
+    ui.add_space(10.0);
     let line = |ui: &mut Ui, text: &str, mut font: egui::FontId, color: Color32| {
         font.size *= text_scale;
         ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(color)).wrap());
@@ -1073,14 +1080,6 @@ fn song_info_dialog(ui: &mut Ui, data: SongInfoDialogData<'_>) -> bool {
             }
         }
     });
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Aa · Tamaño del texto").color(theme::text_dim()));
-        ui.add(egui::Slider::new(&mut text_scale, 1.0..=1.7).step_by(0.05).show_value(false));
-        ui.label(format!("{:.0}%", text_scale * 100.0));
-    });
-    ui.ctx().data_mut(|data| data.insert_temp(scale_id, text_scale));
-    ui.add_space(10.0);
     let tall = (ui.ctx().content_rect().height() - 300.0).clamp(130.0, 440.0);
     egui::ScrollArea::vertical().max_height(tall).auto_shrink([false, true]).show(ui, |ui| {
         match tab {
