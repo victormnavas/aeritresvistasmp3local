@@ -138,6 +138,7 @@ fn scan_local_paths_batched(
 }
 
 fn hash_local_duplicate_groups(files: Vec<(String, std::path::PathBuf)>) -> Vec<Vec<String>> {
+    use sha2::Digest;
     use std::io::Read;
     let mut by_size: std::collections::HashMap<u64, Vec<(String, std::path::PathBuf)>> = std::collections::HashMap::new();
     for (id, path) in files {
@@ -156,10 +157,7 @@ fn hash_local_duplicate_groups(files: Vec<(String, std::path::PathBuf)>) -> Vec<
             loop {
                 match file.read(&mut buffer) {
                     Ok(0) => break,
-                    Ok(count) => {
-                        use sha2::Digest;
-                        hasher.update(&buffer[..count]);
-                    }
+                    Ok(count) => hasher.update(&buffer[..count]),
                     Err(error) => {
                         log::debug!("could not hash local file {}: {error}", path.display());
                         readable = false;
@@ -168,7 +166,6 @@ fn hash_local_duplicate_groups(files: Vec<(String, std::path::PathBuf)>) -> Vec<
                 }
             }
             if readable {
-                use sha2::Digest;
                 by_hash.entry(hasher.finalize().into()).or_default().push(id);
             }
         }
