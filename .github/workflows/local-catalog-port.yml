@@ -30,6 +30,7 @@ jobs:
           git fetch origin main feature/local-library-catalog
 
       - name: Port only the local-catalog changes onto 0.5.2
+        id: port
         shell: bash
         run: |
           set -euo pipefail
@@ -49,19 +50,28 @@ jobs:
             src/ui/shell.rs > "$RUNNER_TEMP/local-catalog.patch"
           test -s "$RUNNER_TEMP/local-catalog.patch"
           if ! git apply --3way --index "$RUNNER_TEMP/local-catalog.patch"; then
-            echo "::error::The local-catalog patch has merge conflicts against the 0.5.2 base."
+            echo "::warning::The port has conflicts; capturing exact base/current/source files for a safe manual merge."
+            mkdir -p "$RUNNER_TEMP/conflict-review"
+            for path in src/ui/actions.rs src/ui/shell.rs; do
+              name=$(basename "$path" .rs)
+              cp "$path" "$RUNNER_TEMP/conflict-review/$name.conflicted.rs"
+              for stage in 1 2 3; do
+                git show ":$stage:$path" > "$RUNNER_TEMP/conflict-review/$name.stage$stage.rs" || true
+              done
+            done
             git status --short
-            git diff --name-only --diff-filter=U
-            exit 1
-          fi
-          if [ -n "$(git ls-files -u)" ]; then
-            echo "::error::Unresolved merge entries remain."
+            echo "conflicts=true" >> "$GITHUB_OUTPUT"
+          else
+            if [ -n "$(git ls-files -u)" ]; then
+              echo "::error::Unresolved merge entries remain."
+              exit 1
+            fi
             git status --short
-            exit 1
+            echo "conflicts=false" >> "$GITHUB_OUTPUT"
           fi
-          git status --short
 
       - name: Commit integrated local catalog to this work branch
+        if: steps.port.outputs.conflicts != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -78,25 +88,31 @@ jobs:
           fi
 
       - name: Install Rust stable with lint and format tools
+        if: steps.port.outputs.conflicts != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
 
       - name: Restore Rust build cache
+        if: steps.port.outputs.conflicts != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           key: windows-local-catalog-0.5.2
 
       - name: Check formatting
+        if: steps.port.outputs.conflicts != 'true'
         run: cargo fmt --all -- --check
 
       - name: Run automated tests
+        if: steps.port.outputs.conflicts != 'true'
         run: cargo test --locked
 
       - name: Run Clippy
+        if: steps.port.outputs.conflicts != 'true'
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Read and validate application version
+        if: steps.port.outputs.conflicts != 'true'
         shell: bash
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
@@ -107,12 +123,15 @@ jobs:
           test "$ISS_VERSION" = "$VERSION"
 
       - name: Build Aeri Windows x64
+        if: steps.port.outputs.conflicts != 'true'
         run: cargo build --release --locked
 
       - name: Install Inno Setup
+        if: steps.port.outputs.conflicts != 'true'
         run: choco install innosetup --no-progress -y
 
       - name: Build Windows installer
+        if: steps.port.outputs.conflicts != 'true'
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:VERSION" installer\ytm-rs.iss
@@ -122,6 +141,7 @@ jobs:
           if ((Get-Item $installer).Length -lt 1000000) { throw "Installer is unexpectedly small." }
 
       - name: Build portable ZIP
+        if: steps.port.outputs.conflicts != 'true'
         shell: pwsh
         run: |
           $out = "installer\Output\portable"
@@ -134,6 +154,7 @@ jobs:
           if ((Get-Item $portable).Length -lt 1000000) { throw "Portable ZIP is unexpectedly small." }
 
       - name: Verify package hashes and contents
+        if: steps.port.outputs.conflicts != 'true'
         shell: pwsh
         run: |
           $installer = "installer\Output\aeri-setup-$env:VERSION.exe"
@@ -144,6 +165,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Portable ZIP failed its integrity listing." }
 
       - name: Upload verified Windows packages
+        if: steps.port.outputs.conflicts != 'true'
         uses: actions/upload-artifact@v5
         with:
           name: aeri-0.5.2-local-catalog-windows-x64
@@ -152,3 +174,16 @@ jobs:
             installer/Output/aeri-portable-0.5.2.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload conflict diagnostics
+        if: steps.port.outputs.conflicts == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: local-catalog-merge-conflicts
+          path: ${{ runner.temp }}/conflict-review/**
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Mark merge conflict run as requiring resolution
+        if: steps.port.outputs.conflicts == 'true'
+        run: exit 1
