@@ -2758,6 +2758,10 @@ impl eframe::App for App {
         }
         let imported_local = self.local_imported.lock().unwrap().take();
         if let Some(tracks) = imported_local {
+            // Build the lookup once per incoming batch. Repeated linear searches made a
+            // large import quadratic as the local library grew.
+            let mut own_file_positions: HashMap<String, usize> = self.own_files.iter()
+                .enumerate().map(|(index, track)| (track.id.clone(), index)).collect();
             for (track, entry) in tracks {
                 if let Some(catalog) = self.local_catalog.as_mut() {
                     if let Err(error) = catalog.upsert_track(&entry) {
@@ -2768,9 +2772,11 @@ impl eframe::App for App {
                         log::warn!("could not register local music folder {}: {error:#}", folder.display());
                     }
                 }
-                if let Some(saved) = self.own_files.iter_mut().find(|saved| saved.id == track.id) {
-                    *saved = track;
+                if let Some(index) = own_file_positions.get(&track.id).copied() {
+                    self.own_files[index] = track;
                 } else {
+                    let index = self.own_files.len();
+                    own_file_positions.insert(track.id.clone(), index);
                     self.own_files.push(track);
                 }
             }
