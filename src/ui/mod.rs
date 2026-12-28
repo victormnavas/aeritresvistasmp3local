@@ -728,6 +728,9 @@ pub struct App {
     local_library_view: usize,
     /// Selected artist, album, genre, year, or folder within the local-library browse view.
     local_library_filter: Option<String>,
+    /// Results from an explicitly requested local duplicate scan; hashes are computed off-thread.
+    local_duplicate_results: std::sync::Arc<std::sync::Mutex<Option<Vec<Vec<String>>>>>,
+    local_duplicate_scanning: bool,
     /// Imported tracks being prepared on a worker thread.
     local_imported: LocalImportQueue,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
@@ -1600,6 +1603,8 @@ impl App {
             local_catalog_snapshot,
             local_library_view: 0,
             local_library_filter: None,
+            local_duplicate_results: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            local_duplicate_scanning: false,
             local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
