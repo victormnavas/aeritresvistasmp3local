@@ -137,6 +137,42 @@ fn scan_local_paths_batched(
     enqueue_local_batch(result, wake, &mut tracks_batch);
 }
 
+fn hash_local_duplicate_groups(files: Vec<(String, std::path::PathBuf)>) -> Vec<Vec<String>> {
+    use std::io::Read;
+    let mut by_size: std::collections::HashMap<u64, Vec<(String, std::path::PathBuf)>> = std::collections::HashMap::new();
+    for (id, path) in files {
+        if let Ok(metadata) = std::fs::metadata(&path) {
+            by_size.entry(metadata.len()).or_default().push((id, path));
+        }
+    }
+    let mut duplicates = Vec::new();
+    for candidates in by_size.into_values().filter(|group| group.len() > 1) {
+        let mut by_hash: std::collections::HashMap<[u8; 32], Vec<String>> = std::collections::HashMap::new();
+        for (id, path) in candidates {
+            let Ok(mut file) = std::fs::File::open(&path) else { continue };
+            let mut hasher = sha2::Sha256::new();
+            let mut buffer = [0u8; 64 * 1024];
+            loop {
+                match file.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(count) => {
+                        use sha2::Digest;
+                        hasher.update(&buffer[..count]);
+                    }
+                    Err(error) => {
+                        log::debug!("could not hash local file {}: {error}", path.display());
+                        break;
+                    }
+                }
+            }
+            use sha2::Digest;
+            by_hash.entry(hasher.finalize().into()).or_default().push(id);
+        }
+        duplicates.extend(by_hash.into_values().filter(|group| group.len() > 1));
+    }
+    duplicates
+}
+
 impl App {
     /// Pick audio files; validation and tag reading happen on a worker thread.
     pub(super) fn import_local_files(&mut self, ctx: &egui::Context) {
@@ -211,6 +247,22 @@ impl App {
             return;
         }
         self.scan_local_paths(paths, ctx);
+    }
+
+    /// Hash same-size local files in a worker thread. Nothing is deleted or modified.
+    pub(super) fn analyze_local_duplicates(&mut self, ctx: &egui::Context) {
+        if self.local_duplicate_scanning { return; }
+        let files: Vec<(String, std::path::PathBuf)> = self.local_catalog_snapshot.iter()
+            .map(|track| (track.id.clone(), track.path.clone())).collect();
+        *self.local_duplicate_results.lock().unwrap() = None;
+        self.local_duplicate_scanning = true;
+        let results = self.local_duplicate_results.clone();
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let groups = hash_local_duplicate_groups(files);
+            *results.lock().unwrap() = Some(groups);
+            wake.request_repaint();
+        });
     }
 
     /// Relink a missing catalog entry to a file selected by the user. Its catalog ID
