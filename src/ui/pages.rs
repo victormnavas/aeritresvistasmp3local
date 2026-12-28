@@ -2433,7 +2433,6 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                             }
                         }
                     }
-                }
                 return;
             }
 
