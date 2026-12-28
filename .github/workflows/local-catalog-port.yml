@@ -49,6 +49,10 @@ jobs:
             src/ui/playback.rs \
             src/ui/shell.rs > "$RUNNER_TEMP/local-catalog.patch"
           test -s "$RUNNER_TEMP/local-catalog.patch"
+          if [ -f src/local_library.rs ] && grep -q 'pub struct LocalLibrary' src/local_library.rs && grep -q 'local_catalog: Option' src/ui/mod.rs; then
+            echo "The independent local catalog is already integrated; preserving subsequent UI fixes."
+            echo "conflicts=false" >> "$GITHUB_OUTPUT"
+          else
           if ! git apply --3way --index "$RUNNER_TEMP/local-catalog.patch"; then
             echo "::warning::Resolving overlapping local-import hunks by retaining the source catalog implementation; all non-conflicting 0.5.2 code remains merged."
             python - <<'PY'
@@ -97,6 +101,7 @@ jobs:
           fi
           git status --short
           echo "conflicts=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Commit integrated local catalog to this work branch
         if: steps.port.outputs.conflicts != 'true'
