@@ -2332,14 +2332,18 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 if app.local_missing_snapshot.is_empty() {
                     ui.label(RichText::new("No se encontraron archivos ausentes en el catálogo.").color(theme::text_dim()));
                 }
+                let mut relink_id = None;
                 for track in &app.local_missing_snapshot {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(&track.title).font(theme::bold(14.0)).color(theme::text()));
                         ui.label(RichText::new(track.path.display().to_string()).font(theme::regular(11.5)).color(theme::text_dim()));
                         if pill(ui, "Localizar archivo", None, false).clicked() {
-                            app.relink_missing_local_track(&track.id);
+                            relink_id = Some(track.id.clone());
                         }
                     });
+                }
+                if let Some(id) = relink_id {
+                    app.relink_missing_local_track(&id);
                 }
                 return;
             }
