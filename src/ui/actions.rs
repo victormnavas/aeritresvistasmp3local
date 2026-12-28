@@ -447,14 +447,6 @@ impl App {
             Action::PlayOffline(tracks, i) => {
                 self.queue_source = None;
                 self.queue_list = self.page_queue_list();
-                if let Some(track) = tracks.get(i).filter(|track| track.id.starts_with("local:"))
-                    && let Some(catalog) = self.local_catalog.as_mut() {
-                        if let Err(error) = catalog.record_play(&track.id) {
-                            log::warn!("record local playback {}: {error:#}", track.id);
-                        } else if let Ok(snapshot) = catalog.tracks() {
-                            self.local_catalog_snapshot = snapshot;
-                        }
-                }
                 self.play_offline_list(tracks, i);
             }
             Action::PlayAll(tracks) => {
@@ -507,13 +499,6 @@ impl App {
             Action::Open(Target::Song(t)) | Action::Radio(t) if t.id.starts_with("local:") => {
                 self.queue_source = None;
                 self.queue_list = None;
-                if let Some(catalog) = self.local_catalog.as_mut() {
-                    if let Err(error) = catalog.record_play(&t.id) {
-                        log::warn!("record local playback {}: {error:#}", t.id);
-                    } else if let Ok(snapshot) = catalog.tracks() {
-                        self.local_catalog_snapshot = snapshot;
-                    }
-                }
                 self.play_for_radio(t);
             }
             // Hosting a jam, a song clicked plays now and what people queued stays after it.
