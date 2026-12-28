@@ -2350,8 +2350,9 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                         }
                     }
                 });
-                if let Some(playlist_id) = filter.as_deref() {
-                    if let Some(playlist) = playlists.iter().find(|playlist| playlist.id == playlist_id) {
+                if let Some(playlist_id) = filter.as_deref()
+                    && let Some(playlist) = playlists.iter().find(|playlist| playlist.id == playlist_id)
+                {
                         ui.add_space(12.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(&playlist.name).font(theme::bold(18.0)).color(theme::text()));
@@ -2407,18 +2408,16 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                                 if pill(ui, "Quitar", None, false).clicked() { remove_position = Some(entry.position); }
                             });
                         }
-                        if let Some((from, to)) = move_entry {
-                            if let Some(catalog) = app.local_catalog.as_mut() {
-                                if let Err(error) = catalog.move_playlist_entry(&playlist.id, from, to) {
-                                    log::warn!("reorder local playlist entry: {error:#}");
-                                }
-                            }
-                        } else if let Some(position) = remove_position {
-                            if let Some(catalog) = app.local_catalog.as_mut() {
-                                if let Err(error) = catalog.remove_playlist_entry(&playlist.id, position) {
-                                    log::warn!("remove local playlist entry: {error:#}");
-                                }
-                            }
+                        if let Some((from, to)) = move_entry
+                            && let Some(catalog) = app.local_catalog.as_mut()
+                            && let Err(error) = catalog.move_playlist_entry(&playlist.id, from, to)
+                        {
+                            log::warn!("reorder local playlist entry: {error:#}");
+                        } else if let Some(position) = remove_position
+                            && let Some(catalog) = app.local_catalog.as_mut()
+                            && let Err(error) = catalog.remove_playlist_entry(&playlist.id, position)
+                        {
+                            log::warn!("remove local playlist entry: {error:#}");
                         }
                     }
                 }
@@ -2444,8 +2443,9 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                     visible_tracks.to_mut().retain(|track| order.contains_key(track.id.as_str()));
                 }
             }
-            if let Some(value) = filter.as_deref() {
-                if (3..=7).contains(&view) {
+            if let Some(value) = filter.as_deref()
+                && (3..=7).contains(&view)
+            {
                     let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
                         app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
                     visible_tracks.to_mut().retain(|track| match view {
