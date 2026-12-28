@@ -2410,14 +2410,16 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                         }
                         if let Some((from, to)) = move_entry
                             && let Some(catalog) = app.local_catalog.as_mut()
-                            && let Err(error) = catalog.move_playlist_entry(&playlist.id, from, to)
                         {
-                            log::warn!("reorder local playlist entry: {error:#}");
+                            if let Err(error) = catalog.move_playlist_entry(&playlist.id, from, to) {
+                                log::warn!("reorder local playlist entry: {error:#}");
+                            }
                         } else if let Some(position) = remove_position
                             && let Some(catalog) = app.local_catalog.as_mut()
-                            && let Err(error) = catalog.remove_playlist_entry(&playlist.id, position)
                         {
-                            log::warn!("remove local playlist entry: {error:#}");
+                            if let Err(error) = catalog.remove_playlist_entry(&playlist.id, position) {
+                                log::warn!("remove local playlist entry: {error:#}");
+                            }
                         }
                     }
                 }
