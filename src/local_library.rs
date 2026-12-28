@@ -284,9 +284,7 @@ impl LocalLibrary {
         )?;
         let rows = stmt.query_map([], read_track)?;
         let mut tracks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        for track in &mut tracks {
-            track.genres = self.track_genres(&track.id)?;
-        }
+        self.attach_genres(&mut tracks)?;
         Ok(tracks)
     }
 
@@ -370,9 +368,7 @@ impl LocalLibrary {
         )?;
         let rows = stmt.query_map([pattern], read_track)?;
         let mut tracks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        for track in &mut tracks {
-            track.genres = self.track_genres(&track.id)?;
-        }
+        self.attach_genres(&mut tracks)?;
         Ok(tracks)
     }
 
@@ -440,9 +436,7 @@ impl LocalLibrary {
         )?;
         let rows = stmt.query_map(params![exact, recursive, nested, windows_nested], read_track)?;
         let mut tracks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        for track in &mut tracks {
-            track.genres = self.track_genres(&track.id)?;
-        }
+        self.attach_genres(&mut tracks)?;
         Ok(tracks)
     }
 
@@ -672,19 +666,30 @@ impl LocalLibrary {
         let mut stmt = self.db.prepare(sql)?;
         let rows = stmt.query_map(params, read_track)?;
         let mut tracks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        for track in &mut tracks {
-            track.genres = self.track_genres(&track.id)?;
-        }
+        self.attach_genres(&mut tracks)?;
         Ok(tracks)
     }
 
-    fn track_genres(&self, track_id: &str) -> Result<Vec<String>> {
+    /// Load genre relationships with one indexed query rather than one query per track.
+    fn attach_genres(&self, tracks: &mut [LocalTrack]) -> Result<()> {
+        if tracks.is_empty() {
+            return Ok(());
+        }
+        let mut by_track: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
         let mut stmt = self.db.prepare(
-            "SELECT g.name FROM local_genres g JOIN local_track_genres tg ON tg.genre_id=g.id
-             WHERE tg.track_id=?1 ORDER BY g.name COLLATE NOCASE"
+            "SELECT tg.track_id,g.name FROM local_track_genres tg
+             JOIN local_genres g ON g.id=tg.genre_id
+             ORDER BY tg.track_id,g.name COLLATE NOCASE"
         )?;
-        let rows = stmt.query_map([track_id], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        for row in rows {
+            let (track_id, genre) = row?;
+            by_track.entry(track_id).or_default().push(genre);
+        }
+        for track in tracks {
+            track.genres = by_track.remove(&track.id).unwrap_or_default();
+        }
+        Ok(())
     }
 }
 
