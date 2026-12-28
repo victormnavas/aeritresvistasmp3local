@@ -15,7 +15,11 @@ pub fn parse(contents: &str, playlist_file: &Path) -> Vec<PathBuf> {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| {
             let path = PathBuf::from(line);
-            if path.is_absolute() { path } else { base.join(path) }
+            if path.is_absolute() {
+                path
+            } else {
+                base.join(path)
+            }
         })
         .collect()
 }
@@ -66,30 +70,48 @@ mod tests {
             "\u{feff}#EXTM3U\n#EXTINF:210,Artist - Song\n../Albums/song.flac\n/mnt/music/live.mp3\n",
             file,
         );
-        assert_eq!(parsed, vec![
-            PathBuf::from("/music/playlists/../Albums/song.flac"),
-            PathBuf::from("/mnt/music/live.mp3"),
-        ]);
+        assert_eq!(
+            parsed,
+            vec![
+                PathBuf::from("/music/playlists/../Albums/song.flac"),
+                PathBuf::from("/mnt/music/live.mp3"),
+            ]
+        );
     }
 
     #[test]
     fn ignores_blank_lines_and_metadata_without_dropping_duplicate_entries() {
         let file = Path::new("/music/list.m3u");
         let parsed = parse("#EXTM3U\n\n#EXTINF:10,Title\nsong.mp3\nsong.mp3\n", file);
-        assert_eq!(parsed, vec![PathBuf::from("/music/song.mp3"), PathBuf::from("/music/song.mp3")]);
+        assert_eq!(
+            parsed,
+            vec![
+                PathBuf::from("/music/song.mp3"),
+                PathBuf::from("/music/song.mp3")
+            ]
+        );
     }
 
     #[test]
     fn writes_relative_paths_and_keeps_external_paths_absolute() {
         let file = Path::new("/music/playlists/list.m3u8");
-        let text = serialize(&[
-            PathBuf::from("/music/albums/song.flac"),
-            PathBuf::from("/other/drive/live.mp3"),
-        ], file);
-        assert_eq!(text, "#EXTM3U\n../albums/song.flac\n/other/drive/live.mp3\n");
-        assert_eq!(parse(&text, file), vec![
-            PathBuf::from("/music/playlists/../albums/song.flac"),
-            PathBuf::from("/other/drive/live.mp3"),
-        ]);
+        let text = serialize(
+            &[
+                PathBuf::from("/music/albums/song.flac"),
+                PathBuf::from("/other/drive/live.mp3"),
+            ],
+            file,
+        );
+        assert_eq!(
+            text,
+            "#EXTM3U\n../albums/song.flac\n/other/drive/live.mp3\n"
+        );
+        assert_eq!(
+            parse(&text, file),
+            vec![
+                PathBuf::from("/music/playlists/../albums/song.flac"),
+                PathBuf::from("/other/drive/live.mp3"),
+            ]
+        );
     }
 }
