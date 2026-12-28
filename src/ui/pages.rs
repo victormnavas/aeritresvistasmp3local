@@ -2274,7 +2274,36 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 }
             }
             if let Some(value) = filter.as_deref() {
-                if view == 10 {
+                if view == 11 {
+                ui.add_space(12.0);
+                ui.label(RichText::new("El análisis compara SHA-256 de archivos del mismo tamaño. Se ejecuta solo cuando lo solicitas y nunca elimina ni modifica canciones.").color(theme::text_dim()));
+                ui.add_space(8.0);
+                if pill(ui, "Analizar duplicados", None, false).clicked() {
+                    app.analyze_local_duplicates(ui.ctx());
+                }
+                let results = app.local_duplicate_results.lock().unwrap().clone();
+                if app.local_duplicate_scanning {
+                    ui.label(RichText::new("Analizando archivos locales…").color(theme::text_dim()));
+                } else if let Some(groups) = results {
+                    app.local_duplicate_scanning = false;
+                    if groups.is_empty() {
+                        ui.label(RichText::new("No se encontraron duplicados exactos.").color(theme::text_dim()));
+                    }
+                    for (index, group) in groups.iter().enumerate() {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(format!("Grupo {} · {} copias idénticas", index + 1, group.len())).font(theme::bold(14.0)).color(theme::text()));
+                        for id in group {
+                            if let Some(track) = app.local_catalog_snapshot.iter().find(|track| &track.id == id) {
+                                ui.label(format!("{} — {}", track.title, track.path.display()));
+                            }
+                        }
+                    }
+                } else {
+                    ui.label(RichText::new("Todavía no se ha ejecutado el análisis.").color(theme::text_dim()));
+                }
+                return;
+            }
+            if view == 10 {
                 let missing = app.local_catalog.as_ref().and_then(|catalog| catalog.missing_tracks().ok()).unwrap_or_default();
                 ui.add_space(12.0);
                 ui.label(RichText::new("Estos registros se conservan aunque el archivo original ya no esté en su ubicación anterior. Localiza el archivo para recuperar la ruta sin perder su identidad en las playlists.").color(theme::text_dim()));
@@ -2418,7 +2447,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 for (index, label) in [
                     (0, "Todas"), (1, "Favoritos"), (2, "Recientes"),
                     (3, "Artistas"), (4, "Álbumes"), (5, "Géneros"),
-                    (6, "Años"), (7, "Carpetas"), (8, "Historial"), (9, "Playlists"), (10, "Ausentes"),
+                    (6, "Años"), (7, "Carpetas"), (8, "Historial"), (9, "Playlists"), (10, "Ausentes"), (11, "Duplicados"),
                 ] {
                     if chip(ui, label, view == index).clicked() {
                         app.local_library_view = index;
