@@ -325,6 +325,16 @@ fn revoked(st: &mut State, session: &Arc<Session>) {
     }
 }
 
+/// Fetch a track's public Last.fm wiki, tags and community statistics for Song info.
+/// No Last.fm sign-in is required; builds without the optional API credentials skip it.
+pub async fn track_info(http: &reqwest::Client, artist: &str, track: &str) -> anyhow::Result<Option<Value>> {
+    if !available() || artist.trim().is_empty() || track.trim().is_empty() {
+        return Ok(None);
+    }
+    let value = call(http, "track.getInfo", &[("artist", artist), ("track", track)], None, false).await?;
+    Ok(value.get("track").filter(|track| !track.is_null()).cloned())
+}
+
 fn api() -> anyhow::Result<&'static (String, String)> {
     API.as_ref().ok_or_else(|| anyhow::anyhow!(crate::tr!("settings-lastfm-unavailable")))
 }

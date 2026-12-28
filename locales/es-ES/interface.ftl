@@ -121,3 +121,14 @@ ui-newest-first = Más recientes primero
 ui-oldest-first = Más antiguas primero
 ui-recent = Recientes
 ui-preview-album-cover = Vista previa de la portada del álbum
+
+ui-track = Pista
+ui-description = Descripción
+ui-tracklist = Lista de canciones
+ui-top-songs = Canciones destacadas
+ui-discography = Discografía
+song-info-explicit = Contenido explícito
+song-info-monthly-listeners = { $count } oyentes mensuales
+song-info-subscribers = { $count } suscriptores
+song-info-track-count = { $count } pistas · { $duration }
+song-info-audio-not-playing = Los detalles del audio estarán disponibles mientras se reproduce esta canción.

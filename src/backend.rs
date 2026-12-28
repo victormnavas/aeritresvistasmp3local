@@ -236,6 +236,12 @@ pub enum Req {
     DeleteUpload { entity: String, title: String },
     /// A song's credits (its menu's Song info); a music video's are its song's.
     Credits(Track),
+    /// Album details for Song info; asked only when that dialog is opened.
+    SongInfoAlbum { video_id: String, album_id: String },
+    /// Artist details for Song info; asked only when that dialog is opened.
+    SongInfoArtist { video_id: String, artist_id: String },
+    /// External catalogue metadata, requested only from the open Song info dialog.
+    SongInfoMetadata { video_id: String, title: String, artist: String },
     /// A playlist's collaboration settings and invite link.
     Collaboration(String),
     SetCollaboration { info: ytm::Collaboration, change: ytm::CollabChange },
@@ -303,7 +309,7 @@ impl Req {
             Req::MoveInPlaylist { .. } => crate::tr!("backend-move-playlist"),
             Req::DeletePlaylist(_) => crate::tr!("dialog-delete-playlist"),
             Req::DeleteUpload { .. } => crate::tr!("dialog-delete-upload"),
-            Req::Credits(_) => crate::tr!("ui-song-info"),
+            Req::Credits(_) | Req::SongInfoAlbum { .. } | Req::SongInfoArtist { .. } | Req::SongInfoMetadata { .. } => crate::tr!("ui-song-info"),
             Req::Collaboration(_) => crate::tr!("ui-collaborate"),
             Req::SetCollaboration { .. } => crate::tr!("ui-collaborate"),
             Req::SaveToLibrary { save: true, .. } => crate::tr!("ui-save-library"),
@@ -319,7 +325,7 @@ impl Req {
 
     /// Background requests fail quietly (logged, no toast).
     fn quiet(&self) -> bool {
-        matches!(self, Req::Suggest { .. } | Req::Suggestions { .. } | Req::Account | Req::Channels | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(..) | Req::Lyrics { .. } | Req::Segments { .. } | Req::Heatmap { .. } | Req::HookPreview { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_))
+        matches!(self, Req::Suggest { .. } | Req::Suggestions { .. } | Req::Account | Req::Channels | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(..) | Req::Lyrics { .. } | Req::Segments { .. } | Req::Heatmap { .. } | Req::HookPreview { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_) | Req::SongInfoAlbum { .. } | Req::SongInfoArtist { .. } | Req::SongInfoMetadata { .. })
     }
 }
 
@@ -327,6 +333,54 @@ impl Req {
 /// finishes after a newer one doesn't undo it. Held while an edit writes; taken before
 /// `downloads`' own lock.
 static LYRICS_EDITS: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync::Mutex::new(None);
+
+/// Song info metadata is cached only after an explicit request from its dialog.
+/// A short TTL keeps album/artist pages fresh without refetching them repeatedly.
+const SONG_INFO_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+const SONG_INFO_CACHE_LIMIT: usize = 48;
+type SongInfoCache<T> = std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Arc<T>)>>>;
+static SONG_INFO_ALBUMS: SongInfoCache<Collection> = std::sync::LazyLock::new(Default::default);
+static SONG_INFO_CREDITS: SongInfoCache<Vec<ytm::Credit>> = std::sync::LazyLock::new(Default::default);
+static SONG_INFO_ARTISTS: SongInfoCache<ArtistPage> = std::sync::LazyLock::new(Default::default);
+
+fn song_info_credits_cached(id: &str) -> Option<Vec<ytm::Credit>> {
+    let mut cache = SONG_INFO_CREDITS.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.get(id).is_some_and(|(at, _)| at.elapsed() >= SONG_INFO_CACHE_TTL) { cache.remove(id); }
+    cache.get(id).map(|(_, value)| value.as_ref().clone())
+}
+
+fn song_info_credits_remember(id: String, value: Vec<ytm::Credit>) {
+    let mut cache = SONG_INFO_CREDITS.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|_, (at, _)| at.elapsed() < SONG_INFO_CACHE_TTL);
+    if cache.len() >= SONG_INFO_CACHE_LIMIT { cache.clear(); }
+    cache.insert(id, (std::time::Instant::now(), Arc::new(value)));
+}
+
+fn song_info_album_cached(id: &str) -> Option<Arc<Collection>> {
+    let mut cache = SONG_INFO_ALBUMS.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.get(id).is_some_and(|(at, _)| at.elapsed() >= SONG_INFO_CACHE_TTL) { cache.remove(id); }
+    cache.get(id).map(|(_, value)| Arc::clone(value))
+}
+
+fn song_info_album_remember(id: String, value: Arc<Collection>) {
+    let mut cache = SONG_INFO_ALBUMS.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|_, (at, _)| at.elapsed() < SONG_INFO_CACHE_TTL);
+    if cache.len() >= SONG_INFO_CACHE_LIMIT { cache.clear(); }
+    cache.insert(id, (std::time::Instant::now(), value));
+}
+
+fn song_info_artist_cached(id: &str) -> Option<Arc<ArtistPage>> {
+    let mut cache = SONG_INFO_ARTISTS.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.get(id).is_some_and(|(at, _)| at.elapsed() >= SONG_INFO_CACHE_TTL) { cache.remove(id); }
+    cache.get(id).map(|(_, value)| Arc::clone(value))
+}
+
+fn song_info_artist_remember(id: String, value: Arc<ArtistPage>) {
+    let mut cache = SONG_INFO_ARTISTS.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|_, (at, _)| at.elapsed() < SONG_INFO_CACHE_TTL);
+    if cache.len() >= SONG_INFO_CACHE_LIMIT { cache.clear(); }
+    cache.insert(id, (std::time::Instant::now(), value));
+}
 
 /// Where each song previewed this run has its hook (ms), so it's found once.
 static HOOKS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, u32>>> = std::sync::LazyLock::new(Default::default);
@@ -785,6 +839,12 @@ pub enum Resp {
     /// `video_id`: the track they were asked for; `credits` is None if they couldn't be
     /// loaded, which Song info says, as it still has the rest to show.
     Credits { video_id: String, credits: Option<Vec<ytm::Credit>> },
+    /// Optional enriched album data for the matching Song info dialog.
+    SongInfoAlbum { video_id: String, album_id: String, album: Option<Arc<Collection>> },
+    /// Optional enriched artist data for the matching Song info dialog.
+    SongInfoArtist { video_id: String, artist_id: String, artist: Option<Arc<ArtistPage>> },
+    /// Public recording metadata, or an error/no verified match, for the open song.
+    SongInfoMetadata { video_id: String, metadata: Result<Option<Arc<crate::song_info::SongMetadata>>, String> },
     Collaboration(ytm::Collaboration),
     /// Playback for `generation` failed before reaching the audio engine. `without_premium`:
     /// no stream was found, and the signed-in account is known not to have Premium, which
@@ -2440,12 +2500,67 @@ impl Backend {
                     }
                 },
                 Req::Credits(t) => {
-                    // Only songs have credits: a music video's are its song version's.
-                    let song = self.song_version(&t.id, Some(&t), PREFETCH_SONG_WAIT).await;
-                    let credits = ytm::credits(api, song.as_ref().map_or(&t.id, |s| &s.id)).await
-                        .inspect_err(|e| log::warn!("song credits: {e:#}"))
-                        .ok();
+                    // Reuse the cached answer before resolving a music video's song version.
+                    let credits = if let Some(found) = song_info_credits_cached(&t.id) {
+                        Some(found)
+                    } else {
+                        // Only songs have credits: a music video's are its song version's.
+                        let song = self.song_version(&t.id, Some(&t), PREFETCH_SONG_WAIT).await;
+                        match ytm::credits(api, song.as_ref().map_or(&t.id, |s| &s.id)).await {
+                            Ok(found) => {
+                                song_info_credits_remember(t.id.clone(), found.clone());
+                                Some(found)
+                            }
+                            Err(error) => {
+                                log::warn!("song credits: {error:#}");
+                                None
+                            }
+                        }
+                    };
                     Resp::Credits { video_id: t.id, credits }
+                }
+                Req::SongInfoAlbum { video_id, album_id } => {
+                    let album = if let Some(cached) = song_info_album_cached(&album_id) {
+                        Some(cached)
+                    } else {
+                        match ytm::album(api, &album_id).await {
+                            Ok(album) => {
+                                let album = Arc::new(album);
+                                song_info_album_remember(album_id.clone(), Arc::clone(&album));
+                                Some(album)
+                            }
+                            Err(error) => {
+                                log::debug!("Song info album {album_id}: {error:#}");
+                                None
+                            }
+                        }
+                    };
+                    Resp::SongInfoAlbum { video_id, album_id, album }
+                }
+                Req::SongInfoArtist { video_id, artist_id } => {
+                    let artist = if let Some(cached) = song_info_artist_cached(&artist_id) {
+                        Some(cached)
+                    } else {
+                        match ytm::artist(api, &artist_id, false).await {
+                            Ok(artist) => {
+                                let artist = Arc::new(artist);
+                                song_info_artist_remember(artist_id.clone(), Arc::clone(&artist));
+                                Some(artist)
+                            }
+                            Err(error) => {
+                                log::debug!("Song info artist {artist_id}: {error:#}");
+                                None
+                            }
+                        }
+                    };
+                    Resp::SongInfoArtist { video_id, artist_id, artist }
+                }
+                Req::SongInfoMetadata { video_id, title, artist } => {
+                    let metadata = crate::song_info::lookup(&title, &artist).await.map_err(|error| {
+                        log::debug!("Song info catalogue lookup for {title} — {artist}: {error:#}");
+                        error.to_string()
+                    });
+                    Resp::SongInfoMetadata { video_id, metadata }
                 }
                 Req::Collaboration(id) => Resp::Collaboration(ytm::collaboration(api, &id).await?),
                 Req::SetCollaboration { info, change } => {
@@ -2876,8 +2991,14 @@ impl Backend {
     async fn local_lyrics_for(&self, t: &Track, path: PathBuf) -> (LyricsSet, bool) {
         let duration = t.duration;
         let read_path = path.clone();
-        if let Ok(Some(saved)) = tokio::task::spawn_blocking(move || read_local_mp3_lyrics(&read_path, duration)).await {
-            return (LyricsSet { sources: vec![saved], incomplete: false }, false);
+        let embedded = tokio::task::spawn_blocking(move || read_local_mp3_lyrics(&read_path, duration))
+            .await.ok().flatten();
+
+        // A timed LRC already embedded in the MP3 is authoritative and works offline.
+        // A plain USLT frame is only a fallback: do not let it prevent a search for timed
+        // lyrics, which can replace it in the same file.
+        if let Some(saved) = embedded.as_ref().filter(|lyric| lyric.sync != lyrics::Sync::None) {
+            return (LyricsSet { sources: vec![saved.clone()], incomplete: false }, false);
         }
 
         let (bare_song, main_artist) = ytm::lyrics_names(t);
@@ -2891,7 +3012,7 @@ impl Backend {
             t.album.as_ref().map(|album| album.name.as_str()),
             duration,
         ).await;
-        let set = match result {
+        let mut set = match result {
             Ok(set) => set,
             Err(error) => {
                 log::warn!("local lyrics search for {:?} by {:?}: {error:#}", title, artist);
@@ -2899,8 +3020,26 @@ impl Backend {
             }
         };
 
-        // Persist a found lyric in the same MP3, so future imports work offline too.
-        // Failure to write the tag must not hide lyrics that were already found.
+        // Word-synced and line-synced sources always outrank plain text, regardless of
+        // provider order. Keep an existing plain tag as a fallback only when no timed
+        // result was found; it must never mask a timed result.
+        set.sources.sort_by_key(|lyric| match lyric.sync {
+            lyrics::Sync::Word => 0,
+            lyrics::Sync::Line => 1,
+            lyrics::Sync::None => 2,
+        });
+        let timed_found = set.sources.iter().any(|lyric| lyric.sync != lyrics::Sync::None && lyrics::usable(lyric));
+        if timed_found
+            && let Some(plain) = embedded.as_ref()
+            && lyrics::usable(plain)
+        {
+            set.sources.push(plain.clone());
+        } else if let Some(plain) = embedded {
+            return (LyricsSet { sources: vec![plain], incomplete: false }, false);
+        }
+
+        // Persist the best available result in the same MP3, preferring timed lyrics.
+        // The tag is verified after writing; on failure the fetched lyrics still display.
         if path.extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("mp3"))
             && let Some(found) = set.sources.iter().find(|lyric| lyrics::usable(lyric)).cloned()
         {

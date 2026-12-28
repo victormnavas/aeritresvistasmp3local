@@ -5,6 +5,7 @@ on:
     branches:
       - feature/aeri-personal-library-and-now-playing
       - fix/local-mp3-lyrics
+      - feature/visual-song-info
     paths:
       - "src/**"
       - "assets/**"
@@ -38,12 +39,19 @@ jobs:
             iscc: ""
             suffix: ""
     env:
-      VERSION: "0.5.0"
-      YTM_VERSION: "0.5.0"
       YTM_LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
       YTM_LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
     steps:
       - uses: actions/checkout@v5
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "YTM_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -84,9 +92,9 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: aeri-windows-${{ matrix.name }}-0.5.0
+          name: aeri-windows-${{ matrix.name }}-${{ steps.version.outputs.version }}
           path: |
-            installer/Output/aeri-setup-0.5.0${{ matrix.suffix }}.exe
-            installer/Output/aeri-portable-0.5.0${{ matrix.suffix }}.zip
+            installer/Output/aeri-setup-${{ env.VERSION }}${{ matrix.suffix }}.exe
+            installer/Output/aeri-portable-${{ env.VERSION }}${{ matrix.suffix }}.zip
           if-no-files-found: error
           retention-days: 14

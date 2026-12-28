@@ -709,7 +709,20 @@ impl Client {
             }
             anyhow::Ok(found)
         };
-        let (stream, unison, lrclib, netease) = tokio::join!(self.fetch_stream(&q), self.fetch_unison(&q), lrclib, netease);
+        // Local-file IDs are application identifiers, not YouTube video IDs. Better
+        // Lyrics and Unison require a real 11-character YouTube ID and otherwise respond
+        // with "video id invalid". Keep title/artist providers available for local files.
+        let has_youtube_id = is_youtube_video_id(video_id);
+        let (stream, unison, lrclib, netease) = tokio::join!(
+            async {
+                if has_youtube_id { self.fetch_stream(&q).await } else { Ok((vec![], false)) }
+            },
+            async {
+                if has_youtube_id { self.fetch_unison(&q).await } else { Ok(vec![]) }
+            },
+            lrclib,
+            netease
+        );
         let mut sources = Vec::new();
         let mut failures = Vec::new();
         match stream {
@@ -967,6 +980,13 @@ impl Client {
         *slot = Some(jwt.clone());
         Ok(jwt)
     }
+}
+
+/// YouTube video IDs are exactly 11 URL-safe base64 characters. Local-library
+/// identifiers (for example, a path-derived "local:..." ID) must never be sent to
+/// providers that validate the YouTube video ID.
+fn is_youtube_video_id(id: &str) -> bool {
+    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// Still the app's old name: the lyrics API only takes requests from names it knows.
@@ -3195,6 +3215,15 @@ Two");
         assert!(from_local_file("", 0).is_none());
         assert!(from_local_file("   \n\t  \n", 0).is_none());
         assert!(from_local_file("\u{feff}   ", 0).is_none());
+    }
+
+    #[test]
+    fn youtube_video_id_validation_rejects_local_file_ids() {
+        assert!(is_youtube_video_id("n89SKAymNfA"));
+        assert!(is_youtube_video_id("abcdefgh_12"));
+        assert!(!is_youtube_video_id("local:/music/song.mp3"));
+        assert!(!is_youtube_video_id("short"));
+        assert!(!is_youtube_video_id("contains space"));
     }
 
     #[test]

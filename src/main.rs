@@ -66,6 +66,7 @@ mod recognize;
 mod remote;
 mod shader;
 mod sing;
+mod song_info;
 mod sources;
 mod sponsorblock;
 mod stream;

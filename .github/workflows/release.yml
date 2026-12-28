@@ -22,6 +22,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: ["feature/visual-song-info"]
   schedule:
     # Off the hour: GitHub delays or drops scheduled runs near it.
     - cron: "47 23 * * *"
@@ -32,6 +33,10 @@ on:
         description: "Publish a nightly from this branch"
         type: boolean
         default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -64,23 +69,34 @@ jobs:
 
   # One job per architecture, side by side: each build takes most of the job.
   # ARM64 is cross-compiled on the x64 runner, whose Visual Studio has the ARM64 tools.
+  validate:
+    name: Tests and Clippy
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-validation
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
   windows:
     needs: prepare
     if: needs.prepare.outputs.skip != 'true'
     runs-on: windows-latest
     strategy:
       matrix:
-        include:
-          - name: x64
-            target: ""
-            bin: target\release
-            iscc: ""
-            suffix: ""
-          - name: arm64
-            target: aarch64-pc-windows-msvc
-            bin: target\aarch64-pc-windows-msvc\release
-            iscc: /DArm64
-            suffix: -arm64
+        include: ${{ fromJSON(github.ref_type == 'branch' && github.ref_name == 'feature/visual-song-info' && '[{"name":"x64","target":"","bin":"target\\\\release","iscc":"","suffix":""}]' || '[{"name":"x64","target":"","bin":"target\\\\release","iscc":"","suffix":""},{"name":"arm64","target":"aarch64-pc-windows-msvc","bin":"target\\\\aarch64-pc-windows-msvc\\\\release","iscc":"/DArm64","suffix":"-arm64"}]') }}
     name: windows (${{ matrix.name }})
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -141,7 +157,7 @@ jobs:
 
   linux:
     needs: prepare
-    if: needs.prepare.outputs.skip != 'true'
+    if: needs.prepare.outputs.skip != 'true' && !(github.ref_type == 'branch' && github.ref_name == 'feature/visual-song-info')
     # The oldest supported Ubuntu, so the binary runs on older glibc too.
     runs-on: ubuntu-22.04
     env:
@@ -246,7 +262,7 @@ jobs:
   # nightly still go out, just without the Arch package.
   arch:
     needs: prepare
-    if: needs.prepare.outputs.skip != 'true'
+    if: needs.prepare.outputs.skip != 'true' && !(github.ref_type == 'branch' && github.ref_name == 'feature/visual-song-info')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     continue-on-error: true
@@ -282,7 +298,7 @@ jobs:
   # silicon runner; the Intel build is cross-compiled there.
   macos:
     needs: prepare
-    if: needs.prepare.outputs.skip != 'true'
+    if: needs.prepare.outputs.skip != 'true' && !(github.ref_type == 'branch' && github.ref_name == 'feature/visual-song-info')
     runs-on: macos-latest
     strategy:
       matrix:
@@ -351,8 +367,9 @@ jobs:
   attach:
     if: >-
       !cancelled() && github.ref_type == 'tag' && needs.prepare.outputs.nightly == '' &&
-      needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == 'success'
-    needs: [prepare, windows, linux, arch, macos]
+      needs.validate.result == 'success' && needs.windows.result == 'success' &&
+      needs.linux.result == 'success' && needs.macos.result == 'success'
+    needs: [prepare, validate, windows, linux, arch, macos]
     runs-on: ubuntu-latest
     steps:
       # Only for the script below: the token isn't left in the checkout.
@@ -370,21 +387,31 @@ jobs:
       - name: Check the files and add their old names
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: bash .github/scripts/release-files.sh "$VERSION" files
+        run: |
+          target=all
+          if [[ "$GITHUB_REF_TYPE" == branch && "$GITHUB_REF_NAME" == feature/visual-song-info ]]; then
+            target=windows-x64
+          fi
+          bash .github/scripts/release-files.sh "$VERSION" files "$target"
 
       - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HOLD_LATEST: ${{ vars.HOLD_LATEST }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           ls -l files
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" files/* --clobber
-            gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$([ -n "$HOLD_LATEST" ] && echo false || echo true)"
-          else
-            gh release create "$GITHUB_REF_NAME" files/* --draft --title "Aeri ${GITHUB_REF_NAME#v}" --notes ""
+          tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" = branch ]; then
+            tag="v${VERSION}"
           fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" files/* --clobber
+          else
+            gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "Aeri $VERSION" --generate-notes
+          fi
+          gh release edit "$tag" --draft=false --latest="$([ -n "$HOLD_LATEST" ] && echo false || echo true)"
 
   nightly:
     if: >-

@@ -14,7 +14,7 @@ use crate::ytm::{HomePage, Scope};
 use crate::remote::{Cmd, RepeatMode};
 
 use super::dialogs::DownloadConfirmation;
-use super::{Action, App, Dialog, HomeState, LibTab, Page, PlayingAs, Repeat, Sleep, SongCredits, dev_var};
+use super::{Action, App, Dialog, HomeState, LibTab, Page, PlayingAs, Repeat, Sleep, SongCredits, SongInfoAlbum, SongInfoArtist, SongInfoMetadata, dev_var};
 
 impl App {
     pub(super) fn pump(&mut self, ctx: &egui::Context, now: f64) {
@@ -930,10 +930,36 @@ impl App {
                 }
             }
             Resp::Credits { video_id, credits: found } => {
-                if let Some(Dialog::SongInfo { track, credits }) = &mut self.dialog
+                if let Some(Dialog::SongInfo { track, credits, .. }) = &mut self.dialog
                     && track.id == video_id
                 {
                     *credits = found.map_or(SongCredits::Failed, SongCredits::Loaded);
+                }
+            }
+            Resp::SongInfoAlbum { video_id, album_id, album: found } => {
+                if let Some(Dialog::SongInfo { track, album, .. }) = &mut self.dialog
+                    && track.id == video_id
+                    && track.album.as_ref().and_then(|a| a.id.as_deref()) == Some(album_id.as_str())
+                {
+                    *album = found.map_or(SongInfoAlbum::Failed, SongInfoAlbum::Loaded);
+                }
+            }
+            Resp::SongInfoArtist { video_id, artist_id, artist: found } => {
+                if let Some(Dialog::SongInfo { track, artist, .. }) = &mut self.dialog
+                    && track.id == video_id
+                    && track.first_artist_id() == Some(artist_id.as_str())
+                {
+                    *artist = found.map_or(SongInfoArtist::Failed, SongInfoArtist::Loaded);
+                }
+            }
+            Resp::SongInfoMetadata { video_id, metadata: found } => {
+                if let Some(Dialog::SongInfo { track, metadata, .. }) = &mut self.dialog
+                    && track.id == video_id
+                {
+                    *metadata = match found {
+                        Ok(found) => SongInfoMetadata::Loaded(found),
+                        Err(_) => SongInfoMetadata::Failed,
+                    };
                 }
             }
             Resp::Collaboration(c) => {
