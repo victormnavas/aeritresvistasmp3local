@@ -20,8 +20,11 @@ fn local_audio_extension(path: &std::path::Path) -> bool {
 }
 
 /// Validate one file before adding it; store only its path and compact metadata.
-fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
+fn inspect_local_file(path: std::path::PathBuf) -> Option<(Track, crate::local_library::LocalTrack)> {
     use lofty::prelude::*;
+    use lofty::tag::ItemKey;
+    use std::time::UNIX_EPOCH;
+
     let path = std::fs::canonicalize(&path).unwrap_or(path);
     let looked = match crate::stream::look_file(&path) {
         Ok(looked) => looked,
@@ -35,20 +38,157 @@ fn inspect_local_file(path: std::path::PathBuf) -> Option<Track> {
     let title = tag.and_then(|tag| tag.title()).map(|value| value.into_owned())
         .filter(|title| !title.trim().is_empty())
         .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-    let artists = tag.and_then(|tag| tag.artist())
-        .map(|artist| vec![crate::model::Link { name: artist.into_owned(), id: None }])
-        .unwrap_or_default();
-    let album = tag.and_then(|tag| tag.album())
-        .map(|album| crate::model::Link { name: album.into_owned(), id: None });
+    let artist = tag.and_then(|tag| tag.artist()).map(|value| value.into_owned());
+    let album = tag.and_then(|tag| tag.album()).map(|value| value.into_owned());
+    let album_artist = tag.and_then(|tag| tag.get_string(ItemKey::AlbumArtist)).map(str::to_owned);
+    let composer = tag.and_then(|tag| tag.get_string(ItemKey::Composer)).map(str::to_owned);
+    let genres = tag.and_then(|tag| tag.genre()).map(|value| {
+        value.split([';', '/']).map(str::trim).filter(|part| !part.is_empty()).map(str::to_owned).collect()
+    }).unwrap_or_default();
+    let year = tag
+        .and_then(|tag| tag.get_string(ItemKey::Year).or_else(|| tag.get_string(ItemKey::RecordingDate)))
+        .and_then(|value| value.get(..4))
+        .and_then(|year| year.parse::<i32>().ok());
+    let track_number = tag.and_then(|tag| tag.track());
+    let disc_number = tag.and_then(|tag| tag.disk());
     let duration = looked.duration.map(|duration| duration.as_secs().min(u64::from(u32::MAX)) as u32);
-    Some(Track {
-        id: format!("local:{}", path.to_string_lossy()),
-        title,
-        artists,
-        album,
+    let metadata = std::fs::metadata(&path).ok();
+    let modified_ns = metadata.as_ref().and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|duration| duration.as_nanos());
+    let id = format!("local:{}", path.to_string_lossy());
+    let playback = Track {
+        id: id.clone(),
+        title: title.clone(),
+        artists: artist.clone().map(|name| vec![crate::model::Link { name, id: None }]).unwrap_or_default(),
+        album: album.clone().map(|name| crate::model::Link { name, id: None }),
         duration,
         ..Default::default()
-    })
+    };
+    let catalog = crate::local_library::LocalTrack {
+        id,
+        path: path.clone(),
+        title,
+        artist,
+        album,
+        album_artist,
+        composer,
+        genres,
+        year,
+        track_number,
+        disc_number,
+        duration_seconds: duration.map(u64::from),
+        file_size: metadata.as_ref().map(|meta| meta.len()),
+        modified_ns,
+        format: path.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase()),
+        ..Default::default()
+    };
+    Some((playback, catalog))
+}
+
+/// Preserve an existing catalog ID when a known path is re-imported or refreshed. This
+/// matters after a user relinks a missing file: its playlists must keep pointing at it.
+fn inspect_local_file_with_id(
+    path: std::path::PathBuf,
+    preferred_id: Option<String>,
+) -> Option<(Track, crate::local_library::LocalTrack)> {
+    let (mut playback, mut catalog) = inspect_local_file(path)?;
+    if let Some(id) = preferred_id {
+        playback.id = id.clone();
+        catalog.id = id;
+    }
+    Some((playback, catalog))
+}
+
+/// Keep at most two small batches waiting for the UI thread. A slow UI therefore applies
+/// back-pressure instead of allowing a large folder scan to accumulate unbounded RAM.
+fn enqueue_local_batch(
+    result: &super::LocalImportQueue,
+    wake: &egui::Context,
+    batch: &mut Vec<(Track, crate::local_library::LocalTrack)>,
+) {
+    const MAX_PENDING: usize = 128;
+    if batch.is_empty() {
+        return;
+    }
+    loop {
+        let mut pending = result.lock().unwrap();
+        match pending.as_mut() {
+            None => {
+                *pending = Some(std::mem::take(batch));
+                break;
+            }
+            Some(queued) if queued.len() + batch.len() <= MAX_PENDING => {
+                queued.append(batch);
+                break;
+            }
+            Some(_) => {
+                drop(pending);
+                wake.request_repaint();
+                std::thread::sleep(Duration::from_millis(15));
+            }
+        }
+    }
+    wake.request_repaint();
+}
+
+/// Inspect a bounded number of files at a time and hand each batch to the UI.
+fn scan_local_paths_batched(
+    paths: impl IntoIterator<Item = std::path::PathBuf>,
+    known_ids: std::collections::HashMap<std::path::PathBuf, String>,
+    result: &super::LocalImportQueue,
+    wake: &egui::Context,
+) {
+    const BATCH_SIZE: usize = 64;
+    let mut paths_batch = Vec::with_capacity(BATCH_SIZE);
+    let mut tracks_batch = Vec::with_capacity(BATCH_SIZE);
+    for path in paths {
+        let canonical = std::fs::canonicalize(&path).unwrap_or(path);
+        let preferred_id = known_ids.get(&canonical).cloned();
+        paths_batch.push((canonical, preferred_id));
+        if paths_batch.len() == BATCH_SIZE {
+            tracks_batch.extend(paths_batch.drain(..).filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
+            enqueue_local_batch(result, wake, &mut tracks_batch);
+        }
+    }
+    tracks_batch.extend(paths_batch.into_iter().filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
+    enqueue_local_batch(result, wake, &mut tracks_batch);
+}
+
+fn hash_local_duplicate_groups(files: Vec<(String, std::path::PathBuf)>) -> Vec<Vec<String>> {
+    use sha2::Digest;
+    use std::io::Read;
+    let mut by_size: std::collections::HashMap<u64, Vec<(String, std::path::PathBuf)>> = std::collections::HashMap::new();
+    for (id, path) in files {
+        if let Ok(metadata) = std::fs::metadata(&path) {
+            by_size.entry(metadata.len()).or_default().push((id, path));
+        }
+    }
+    let mut duplicates = Vec::new();
+    for candidates in by_size.into_values().filter(|group| group.len() > 1) {
+        let mut by_hash: std::collections::HashMap<[u8; 32], Vec<String>> = std::collections::HashMap::new();
+        for (id, path) in candidates {
+            let Ok(mut file) = std::fs::File::open(&path) else { continue };
+            let mut hasher = sha2::Sha256::new();
+            let mut buffer = [0u8; 64 * 1024];
+            let mut readable = true;
+            loop {
+                match file.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(count) => hasher.update(&buffer[..count]),
+                    Err(error) => {
+                        log::debug!("could not hash local file {}: {error}", path.display());
+                        readable = false;
+                        break;
+                    }
+                }
+            }
+            if readable {
+                by_hash.entry(hasher.finalize().into()).or_default().push(id);
+            }
+        }
+        duplicates.extend(by_hash.into_values().filter(|group| group.len() > 1));
+    }
+    duplicates
 }
 
 impl App {
@@ -64,12 +204,21 @@ impl App {
     /// Import every supported audio file in a chosen folder, including its subfolders.
     pub(super) fn import_local_folder(&mut self, ctx: &egui::Context) {
         let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
+        // Compare size and modification time before parsing tags. Re-selecting a registered
+        // music folder therefore scans its tree but only inspects new or changed files.
+        let known: std::collections::HashMap<std::path::PathBuf, (String, Option<u64>, Option<u128>)> =
+            self.local_catalog_snapshot.iter().map(|track| {
+                (track.path.clone(), (track.id.clone(), track.file_size, track.modified_ns))
+            }).collect();
         let result = self.local_imported.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let mut pending = vec![folder];
-            let mut paths = Vec::new();
-            while let Some(dir) = pending.pop() {
+            use std::time::UNIX_EPOCH;
+            const BATCH_SIZE: usize = 64;
+            let mut pending_dirs = vec![folder];
+            let mut paths_batch: Vec<(std::path::PathBuf, Option<String>)> = Vec::with_capacity(BATCH_SIZE);
+            let mut tracks_batch = Vec::with_capacity(BATCH_SIZE);
+            while let Some(dir) = pending_dirs.pop() {
                 let entries = match std::fs::read_dir(&dir) {
                     Ok(entries) => entries,
                     Err(error) => {
@@ -80,62 +229,124 @@ impl App {
                 for entry in entries.flatten() {
                     let path = entry.path();
                     match entry.file_type() {
-                        Ok(kind) if kind.is_dir() => pending.push(path),
-                        Ok(kind) if kind.is_file() && local_audio_extension(&path) => paths.push(path),
+                        Ok(kind) if kind.is_dir() => pending_dirs.push(path),
+                        Ok(kind) if kind.is_file() && local_audio_extension(&path) => {
+                            let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                            let metadata = std::fs::metadata(&canonical).ok();
+                            let modified_ns = metadata.as_ref().and_then(|meta| meta.modified().ok())
+                                .and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|duration| duration.as_nanos());
+                            let known_file = known.get(&canonical);
+                            if metadata.as_ref().is_some_and(|meta| known_file
+                                .is_some_and(|(_, size, modified)| *size == Some(meta.len()) && *modified == modified_ns)) {
+                                continue;
+                            }
+                            let preferred_id = known_file.map(|(id, _, _)| id.clone());
+                            paths_batch.push((canonical, preferred_id));
+                            if paths_batch.len() == BATCH_SIZE {
+                                tracks_batch.extend(paths_batch.drain(..).filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
+                                enqueue_local_batch(&result, &wake, &mut tracks_batch);
+                            }
+                        }
                         _ => {}
                     }
                 }
             }
-            // Publish in small batches: a large collection becomes visible while the
-            // remaining files are still being inspected, rather than appearing all at once.
-            let mut batch = Vec::with_capacity(64);
-            for path in paths {
-                if let Some(track) = inspect_local_file(path) {
-                    batch.push(track);
-                }
-                if batch.len() == 64 {
-                    let mut pending = result.lock().unwrap();
-                    let mut merged = pending.take().unwrap_or_default();
-                    merged.append(&mut batch);
-                    *pending = Some(merged);
-                    wake.request_repaint();
-                }
-            }
-            if !batch.is_empty() {
-                let mut pending = result.lock().unwrap();
-                let mut merged = pending.take().unwrap_or_default();
-                merged.append(&mut batch);
-                *pending = Some(merged);
-                wake.request_repaint();
-            }
+            tracks_batch.extend(paths_batch.into_iter().filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
+            enqueue_local_batch(&result, &wake, &mut tracks_batch);
         });
     }
 
     fn scan_local_paths(&self, paths: Vec<std::path::PathBuf>, ctx: &egui::Context) {
+        let known_ids = self.local_catalog_snapshot.iter()
+            .map(|track| (track.path.clone(), track.id.clone())).collect();
         let result = self.local_imported.clone();
         let wake = ctx.clone();
+        std::thread::spawn(move || scan_local_paths_batched(paths, known_ids, &result, &wake));
+    }
+
+    /// Import an M3U/M3U8 playlist by scanning its referenced files in place.
+    /// No audio is copied, moved, or uploaded.
+    pub(super) fn import_local_m3u(&mut self, ctx: &egui::Context) {
+        let Some(file) = rfd::FileDialog::new()
+            .add_filter("M3U playlists", &["m3u", "m3u8"])
+            .pick_file()
+        else { return };
+        let contents = match std::fs::read_to_string(&file) {
+            Ok(contents) => contents,
+            Err(error) => {
+                log::warn!("read local playlist {}: {error}", file.display());
+                return;
+            }
+        };
+        let paths = crate::local_playlist_file::parse(&contents, &file);
+        if paths.is_empty() {
+            log::debug!("local playlist {} contains no file entries", file.display());
+            return;
+        }
+        self.scan_local_paths(paths, ctx);
+    }
+
+    /// Hash same-size local files in a worker thread. Nothing is deleted or modified.
+    pub(super) fn analyze_local_duplicates(&mut self, ctx: &egui::Context) {
+        if self.local_duplicate_scanning { return; }
+        let files: Vec<(String, std::path::PathBuf)> = self.local_catalog_snapshot.iter()
+            .map(|track| (track.id.clone(), track.path.clone())).collect();
+        *self.local_duplicate_results.lock().unwrap() = None;
+        self.local_duplicate_scanning = true;
+        let results = self.local_duplicate_results.clone();
+        let wake = ctx.clone();
         std::thread::spawn(move || {
-            let mut batch = Vec::with_capacity(64);
-            for path in paths {
-                if let Some(track) = inspect_local_file(path) {
-                    batch.push(track);
-                }
-                if batch.len() == 64 {
-                    let mut pending = result.lock().unwrap();
-                    let mut merged = pending.take().unwrap_or_default();
-                    merged.append(&mut batch);
-                    *pending = Some(merged);
-                    wake.request_repaint();
-                }
-            }
-            if !batch.is_empty() {
-                let mut pending = result.lock().unwrap();
-                let mut merged = pending.take().unwrap_or_default();
-                merged.append(&mut batch);
-                *pending = Some(merged);
-                wake.request_repaint();
-            }
+            let groups = hash_local_duplicate_groups(files);
+            *results.lock().unwrap() = Some(groups);
+            wake.request_repaint();
         });
+    }
+
+    /// Relink a missing catalog entry to a file selected by the user. Its catalog ID
+    /// stays stable so playlist entries and listening statistics remain attached.
+    pub(super) fn relink_missing_local_track(&mut self, old_id: &str) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Audio files", &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"])
+            .pick_file()
+        else { return };
+        let Some((mut playback, mut local)) = inspect_local_file(path) else { return };
+        playback.id = old_id.to_owned();
+        local.id = old_id.to_owned();
+        let Some(catalog) = self.local_catalog.as_mut() else { return };
+        if let Err(error) = catalog.upsert_track(&local) {
+            log::warn!("relink local track {old_id}: {error:#}");
+            return;
+        }
+        if let Some(existing) = self.own_files.iter_mut().find(|track| track.id == old_id) {
+            *existing = playback;
+        } else {
+            self.own_files.push(playback);
+        }
+        match catalog.tracks() {
+            Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+            Err(error) => log::warn!("refresh local catalog after relink: {error:#}"),
+        }
+        self.local_missing_scanned = false;
+        self.local_missing_snapshot.clear();
+    }
+
+    /// Export the currently catalogued local tracks as an M3U8 file.
+    pub(super) fn export_local_m3u(&mut self) {
+        let Some(file) = rfd::FileDialog::new()
+            .add_filter("M3U8 playlist", &["m3u8"])
+            .set_file_name("Aeri-local-library.m3u8")
+            .save_file()
+        else { return };
+        let local_ids: std::collections::HashSet<&str> =
+            self.own_files.iter().map(|track| track.id.as_str()).collect();
+        let paths: Vec<std::path::PathBuf> = self.local_catalog_snapshot.iter()
+            .filter(|track| local_ids.contains(track.id.as_str()))
+            .map(|track| track.path.clone())
+            .collect();
+        let contents = crate::local_playlist_file::serialize(&paths, &file);
+        if let Err(error) = std::fs::write(&file, contents) {
+            log::warn!("write local playlist {}: {error}", file.display());
+        }
     }
 
     pub(super) fn heard_like_action(&self, like: bool) -> Option<Action> {
@@ -482,6 +693,32 @@ impl App {
             }
             Action::LikeMany(tracks, false) => self.request_unlike(Unlike::Selection(tracks)),
             Action::LikeMany(tracks, true) => self.set_many_likes(tracks, true),
+            Action::LocalFavorite(ids, favorite) => {
+                if let Some(catalog) = self.local_catalog.as_ref() {
+                    for id in ids {
+                        if let Err(error) = catalog.set_favorite(&id, favorite) {
+                            log::warn!("could not update local favorite {id}: {error:#}");
+                        }
+                    }
+                    match catalog.tracks() {
+                        Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+                        Err(error) => log::warn!("could not refresh local favorites: {error:#}"),
+                    }
+                }
+            }
+            Action::LocalRating(ids, rating) => {
+                if let Some(catalog) = self.local_catalog.as_ref() {
+                    for id in ids {
+                        if let Err(error) = catalog.set_rating(&id, rating) {
+                            log::warn!("could not rate local track {id}: {error:#}");
+                        }
+                    }
+                    match catalog.tracks() {
+                        Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+                        Err(error) => log::warn!("could not refresh local ratings: {error:#}"),
+                    }
+                }
+            }
             Action::Dislike(t) => {
                 if !self.logged_in { self.toast(crate::tr!("status-sign-in-rate")); return; }
                 let id = Some(t.id.as_str());
@@ -634,36 +871,23 @@ impl App {
                 let credits = if !is_upload {
                     self.backend.request(Req::Credits(t.clone()));
                     SongCredits::Loading
-                } else {
-                    SongCredits::None
-                };
+                } else { SongCredits::None };
                 let album = if !is_upload {
                     if let Some(album_id) = t.album.as_ref().and_then(|a| a.id.clone()) {
                         self.backend.request(Req::SongInfoAlbum { video_id: video_id.clone(), album_id });
                         SongInfoAlbum::Loading
-                    } else {
-                        SongInfoAlbum::None
-                    }
-                } else {
-                    SongInfoAlbum::None
-                };
+                    } else { SongInfoAlbum::None }
+                } else { SongInfoAlbum::None };
                 let artist = if !is_upload {
                     if let Some(artist_id) = t.first_artist_id().map(str::to_owned) {
                         self.backend.request(Req::SongInfoArtist { video_id: video_id.clone(), artist_id });
                         SongInfoArtist::Loading
-                    } else {
-                        SongInfoArtist::None
-                    }
-                } else {
-                    SongInfoArtist::None
-                };
-                // Fetch the public song context as soon as Song info is opened.
-                // This remains on-demand: playback itself never triggers these lookups.
+                    } else { SongInfoArtist::None }
+                } else { SongInfoArtist::None };
+                // Fetch public song context only after Song info is explicitly opened.
                 let metadata = SongInfoMetadata::Loading;
                 self.backend.request(Req::SongInfoMetadata {
-                    video_id: video_id.clone(),
-                    title: t.title.clone(),
-                    artist: t.artist_line(),
+                    video_id: video_id.clone(), title: t.title.clone(), artist: t.artist_line(),
                 });
                 self.dialog = Some(Dialog::SongInfo { track: t, credits, album, artist, metadata, tab: SongInfoTab::Song });
             }
@@ -1726,5 +1950,29 @@ mod pinned_device_tests {
         // The same card pinned twice, as saved by hand: nowhere to go either.
         assert_eq!(next_pin(&Destination::Local(Some("a".into())), Some(a.clone()), Some(a.clone())), None);
         assert_eq!(next_pin(&Destination::Local(None), Some(a.clone()), Some((a.0.clone(), "other name".into()))), None);
+    }
+}
+
+#[cfg(test)]
+mod local_duplicate_tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_scan_groups_identical_content_not_just_equal_sizes() {
+        let dir = std::env::temp_dir().join(format!("aeri-duplicate-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.mp3");
+        let b = dir.join("b.flac");
+        let c = dir.join("c.ogg");
+        std::fs::write(&a, b"same audio bytes").unwrap();
+        std::fs::write(&b, b"same audio bytes").unwrap();
+        std::fs::write(&c, b"other audio data").unwrap();
+        let groups = hash_local_duplicate_groups(vec![
+            ("local:a".into(), a),
+            ("local:b".into(), b),
+            ("local:c".into(), c),
+        ]);
+        assert_eq!(groups, vec![vec!["local:a".to_owned(), "local:b".to_owned()]]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
