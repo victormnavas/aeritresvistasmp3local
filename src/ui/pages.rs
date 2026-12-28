@@ -2458,7 +2458,6 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                         7 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
                         _ => true,
                     });
-                }
             }
             if create_playlist {
                 let track_ids = app.selection.rows.iter()
