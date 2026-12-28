@@ -24,7 +24,9 @@ fn relative_path(base: &Path, target: &Path) -> Option<PathBuf> {
     let base: Vec<_> = base.components().collect();
     let target: Vec<_> = target.components().collect();
     let common = base.iter().zip(&target).take_while(|(a, b)| a == b).count();
-    if common == 0 || base.first() != target.first() {
+    // A shared filesystem root alone is not enough to make two paths siblings.
+    // Keep paths on different top-level directories absolute (for example /music and /other).
+    if common <= 1 || base.first() != target.first() {
         return None;
     }
     let mut relative = PathBuf::new();
