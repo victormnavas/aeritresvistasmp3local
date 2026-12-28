@@ -187,9 +187,16 @@ impl App {
     /// Import every supported audio file in a chosen folder, including its subfolders.
     pub(super) fn import_local_folder(&mut self, ctx: &egui::Context) {
         let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
+        // Compare size and modification time before parsing tags. Re-selecting a registered
+        // music folder therefore scans its tree but only inspects new or changed files.
+        let known: std::collections::HashMap<std::path::PathBuf, (Option<u64>, Option<u128>)> =
+            self.local_catalog_snapshot.iter().map(|track| {
+                (track.path.clone(), (track.file_size, track.modified_ns))
+            }).collect();
         let result = self.local_imported.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
+            use std::time::UNIX_EPOCH;
             const BATCH_SIZE: usize = 64;
             let mut pending_dirs = vec![folder];
             let mut paths_batch = Vec::with_capacity(BATCH_SIZE);
@@ -207,7 +214,15 @@ impl App {
                     match entry.file_type() {
                         Ok(kind) if kind.is_dir() => pending_dirs.push(path),
                         Ok(kind) if kind.is_file() && local_audio_extension(&path) => {
-                            paths_batch.push(path);
+                            let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                            let metadata = std::fs::metadata(&canonical).ok();
+                            let modified_ns = metadata.as_ref().and_then(|meta| meta.modified().ok())
+                                .and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|duration| duration.as_nanos());
+                            if metadata.as_ref().is_some_and(|meta| known.get(&canonical)
+                                .is_some_and(|(size, modified)| *size == Some(meta.len()) && *modified == modified_ns)) {
+                                continue;
+                            }
+                            paths_batch.push(canonical);
                             if paths_batch.len() == BATCH_SIZE {
                                 tracks_batch.extend(paths_batch.drain(..).filter_map(inspect_local_file));
                                 enqueue_local_batch(&result, &wake, &mut tracks_batch);
