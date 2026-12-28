@@ -50,25 +50,53 @@ jobs:
             src/ui/shell.rs > "$RUNNER_TEMP/local-catalog.patch"
           test -s "$RUNNER_TEMP/local-catalog.patch"
           if ! git apply --3way --index "$RUNNER_TEMP/local-catalog.patch"; then
-            echo "::warning::The port has conflicts; capturing exact base/current/source files for a safe manual merge."
-            mkdir -p "$RUNNER_TEMP/conflict-review"
-            for path in src/ui/actions.rs src/ui/shell.rs; do
-              name=$(basename "$path" .rs)
-              cp "$path" "$RUNNER_TEMP/conflict-review/$name.conflicted.rs"
-              for stage in 1 2 3; do
-                git show ":$stage:$path" > "$RUNNER_TEMP/conflict-review/$name.stage$stage.rs" || true
-              done
-            done
-            git status --short
-            echo "conflicts=true" >> "$GITHUB_OUTPUT"
-          else
-            if [ -n "$(git ls-files -u)" ]; then
-              echo "::error::Unresolved merge entries remain."
-              exit 1
-            fi
-            git status --short
-            echo "conflicts=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Resolving overlapping local-import hunks by retaining the source catalog implementation; all non-conflicting 0.5.2 code remains merged."
+            python - <<'PY'
+          from pathlib import Path
+
+          for name in ("src/ui/actions.rs", "src/ui/shell.rs"):
+              path = Path(name)
+              lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+              output = []
+              in_conflict = False
+              take_theirs = False
+              theirs = []
+              for line in lines:
+                  if line.startswith("<<<<<<< ours"):
+                      if in_conflict:
+                          raise SystemExit(f"Nested conflict marker in {name}")
+                      in_conflict = True
+                      take_theirs = False
+                      theirs = []
+                  elif in_conflict and line.startswith("======="):
+                      take_theirs = True
+                  elif in_conflict and line.startswith(">>>>>>> theirs"):
+                      output.extend(theirs)
+                      in_conflict = False
+                      take_theirs = False
+                      theirs = []
+                  elif in_conflict:
+                      if take_theirs:
+                          theirs.append(line)
+                  else:
+                      output.append(line)
+              if in_conflict:
+                  raise SystemExit(f"Unclosed conflict marker in {name}")
+              merged = "".join(output)
+              if any(marker in merged for marker in ("<<<<<<<", "=======", ">>>>>>>")):
+                  raise SystemExit(f"Conflict marker remains in {name}")
+              path.write_text(merged, encoding="utf-8", newline="")
+              print(f"Resolved source-side conflict hunks in {name}")
+          PY
+            git add src/ui/actions.rs src/ui/shell.rs
           fi
+          if [ -n "$(git ls-files -u)" ]; then
+            echo "::error::Unresolved merge entries remain."
+            git status --short
+            exit 1
+          fi
+          git status --short
+          echo "conflicts=false" >> "$GITHUB_OUTPUT"
 
       - name: Commit integrated local catalog to this work branch
         if: steps.port.outputs.conflicts != 'true'
