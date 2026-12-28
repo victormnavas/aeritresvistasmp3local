@@ -152,6 +152,7 @@ fn hash_local_duplicate_groups(files: Vec<(String, std::path::PathBuf)>) -> Vec<
             let Ok(mut file) = std::fs::File::open(&path) else { continue };
             let mut hasher = sha2::Sha256::new();
             let mut buffer = [0u8; 64 * 1024];
+            let mut readable = true;
             loop {
                 match file.read(&mut buffer) {
                     Ok(0) => break,
@@ -161,12 +162,15 @@ fn hash_local_duplicate_groups(files: Vec<(String, std::path::PathBuf)>) -> Vec<
                     }
                     Err(error) => {
                         log::debug!("could not hash local file {}: {error}", path.display());
+                        readable = false;
                         break;
                     }
                 }
             }
-            use sha2::Digest;
-            by_hash.entry(hasher.finalize().into()).or_default().push(id);
+            if readable {
+                use sha2::Digest;
+                by_hash.entry(hasher.finalize().into()).or_default().push(id);
+            }
         }
         duplicates.extend(by_hash.into_values().filter(|group| group.len() > 1));
     }
