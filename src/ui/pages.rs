@@ -580,7 +580,9 @@ fn selectable<'a>(app: &'a App, page: &Page) -> Option<(&'a [Track], bool)> {
 
 /// While selecting: a bar floating over the bottom of the page with what to do with the picks.
 fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
-    if !app.selection.on(page) {
+    if !app.selection.on(page) || matches!(page, Page::Library(LibTab::OwnFiles)) {
+        // OwnFiles has filtered/sorted catalog views and its own selection toolbar below.
+        // The generic bar indexes app.own_files directly and would target the wrong songs.
         return;
     }
     let Some((tracks, own)) = selectable(app, page) else { return };
@@ -2472,8 +2474,24 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                     .map(|track| track.id.clone()).collect();
                 if !selected_ids.is_empty() {
                     let playlists = app.local_catalog.as_ref().and_then(|catalog| catalog.playlists().ok()).unwrap_or_default();
+                    let favorite_ids: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                        .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                    let remove_favorites = selected_ids.iter().all(|id| favorite_ids.contains(id.as_str()));
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Añadir selección a:").color(theme::text_dim()));
+                        ui.label(RichText::new(format!("{} seleccionadas ·", selected_ids.len())).color(theme::text_dim()));
+                        if pill(ui, if remove_favorites { "Quitar de favoritos" } else { "Añadir a favoritos" }, Some(icon::HEART), false).clicked() {
+                            app.actions.push(Action::LocalFavorite(selected_ids.clone(), !remove_favorites));
+                        }
+                        ui.menu_button("Calificar", |ui| {
+                            for rating in 1..=5 {
+                                let stars = format!("{}{}", "★".repeat(rating), "☆".repeat(5 - rating));
+                                if ui.button(stars).clicked() {
+                                    app.actions.push(Action::LocalRating(selected_ids.clone(), rating as u8));
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.label(RichText::new("Añadir a playlist:").color(theme::text_dim()));
                         for playlist in &playlists {
                             if chip(ui, &playlist.name, false).clicked() {
                                 if let Some(catalog) = app.local_catalog.as_ref() {
