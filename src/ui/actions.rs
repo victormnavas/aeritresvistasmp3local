@@ -1911,3 +1911,27 @@ mod pinned_device_tests {
         assert_eq!(next_pin(&Destination::Local(None), Some(a.clone()), Some((a.0.clone(), "other name".into()))), None);
     }
 }
+
+#[cfg(test)]
+mod local_duplicate_tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_scan_groups_identical_content_not_just_equal_sizes() {
+        let dir = std::env::temp_dir().join(format!("aeri-duplicate-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.mp3");
+        let b = dir.join("b.flac");
+        let c = dir.join("c.ogg");
+        std::fs::write(&a, b"same audio bytes").unwrap();
+        std::fs::write(&b, b"same audio bytes").unwrap();
+        std::fs::write(&c, b"other audio data").unwrap();
+        let groups = hash_local_duplicate_groups(vec![
+            ("local:a".into(), a),
+            ("local:b".into(), b),
+            ("local:c".into(), c),
+        ]);
+        assert_eq!(groups, vec![vec!["local:a".to_owned(), "local:b".to_owned()]]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
