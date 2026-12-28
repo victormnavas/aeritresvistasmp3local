@@ -2296,6 +2296,12 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
                     app.import_local_folder(ui.ctx());
                 }
+                if pill(ui, "Importar M3U", Some(icon::FILE_PLUS), false).clicked() {
+                    app.import_local_m3u(ui.ctx());
+                }
+                if pill(ui, "Exportar M3U8", Some(icon::FILE_DOWN), false).clicked() {
+                    app.export_local_m3u();
+                }
             });
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
