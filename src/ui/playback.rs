@@ -889,7 +889,7 @@ impl App {
                 log::warn!("record local playback {track_id}: {error:#}");
             } else if let Some(local) = self.local_catalog_snapshot.iter_mut().find(|track| track.id == track_id) {
                 local.play_count = local.play_count.saturating_add(1);
-                local.last_played_ms = Some(crate::unix_ms() as u64);
+                local.last_played_ms = Some(crate::unix_ms());
             }
         }
     }
