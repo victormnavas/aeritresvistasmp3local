@@ -2283,7 +2283,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 for (index, label) in [
-                    (0, "Todas"), (1, "Favoritos"), (2, "Recientes"),
+                    (0, "Canciones"), (1, "Favoritos"), (2, "Recientes"),
                     (3, "Artistas"), (4, "Álbumes"), (5, "Géneros"),
                     (6, "Años"), (7, "Carpetas"), (8, "Historial"),
                     (9, "Playlists"), (10, "Ausentes"), (11, "Duplicados"),
