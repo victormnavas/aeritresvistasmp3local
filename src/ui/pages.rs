@@ -2253,60 +2253,21 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
         LibTab::OwnFiles => {
             let view = app.local_library_view;
             let filter = app.local_library_filter.clone();
-            // Borrow the full library in the common view; allocate only for filtered/sorted views.
-            let mut visible_tracks: std::borrow::Cow<'_, [Track]> = std::borrow::Cow::Borrowed(&app.own_files);
-            if view == 1 {
-                let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
-                    .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
-                visible_tracks.to_mut().retain(|track| favorites.contains(track.id.as_str()));
-            } else if view == 2 || view == 8 {
-                let mut newest: Vec<_> = app.local_catalog_snapshot.iter()
-                    .filter(|track| view != 8 || track.last_played_ms.is_some()).collect();
-                newest.sort_by_key(|track| std::cmp::Reverse(if view == 8 {
-                    track.last_played_ms.unwrap_or(0)
-                } else { track.added_at_ms.unwrap_or(0) }));
-                let order: std::collections::HashMap<&str, usize> = newest.into_iter()
-                    .enumerate().map(|(index, track)| (track.id.as_str(), index)).collect();
-                visible_tracks.to_mut().sort_by_key(|track| order.get(track.id.as_str()).copied().unwrap_or(usize::MAX));
-                if view == 8 {
-                    visible_tracks.to_mut().retain(|track| order.contains_key(track.id.as_str()));
-                }
-            }
-            if let Some(value) = filter.as_deref() {
-                if (3..=7).contains(&view) {
-                    let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
-                        app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
-                    visible_tracks.to_mut().retain(|track| match view {
-                        3 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value)),
-                        4 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value)),
-                        5 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value)),
-                        6 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value)),
-                        7 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
-                        _ => true,
-                    });
-                }
-            }
-
+            let ctx = ui.ctx().clone();
+            let (mut add_files, mut add_folder, mut import_m3u, mut export_m3u, mut create_playlist) = (false, false, false, false, false);
             ui.horizontal_wrapped(|ui| {
-                if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
-                    app.import_local_files(ui.ctx());
-                }
-                if pill(ui, "Añadir / actualizar carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
-                    app.import_local_folder(ui.ctx());
-                }
-                if pill(ui, "Importar M3U", None, false).clicked() {
-                    app.import_local_m3u(ui.ctx());
-                }
-                if pill(ui, "Exportar M3U8", None, false).clicked() {
-                    app.export_local_m3u();
-                }
-                if pill(ui, "Nueva playlist", None, false).clicked() {
-                    let track_ids = app.selection.rows.iter()
-                        .filter_map(|index| visible_tracks.get(*index))
-                        .map(|track| track.id.clone()).collect();
-                    app.dialog = Some(super::Dialog::LocalPlaylistName { id: None, name: String::new(), track_ids });
-                }
+                add_files = pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked();
+                add_folder = pill(ui, "Añadir / actualizar carpeta", Some(icon::FOLDER_OPEN), false).clicked();
+                import_m3u = pill(ui, "Importar M3U", None, false).clicked();
+                export_m3u = pill(ui, "Exportar M3U8", None, false).clicked();
+                create_playlist = pill(ui, "Nueva playlist", None, false).clicked();
             });
+            // App methods need exclusive access; invoke them before borrowing own_files below.
+            if add_files { app.import_local_files(&ctx); }
+            if add_folder { app.import_local_folder(&ctx); }
+            if import_m3u { app.import_local_m3u(&ctx); }
+            if export_m3u { app.export_local_m3u(); }
+
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 for (index, label) in [
@@ -2434,6 +2395,46 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                     }
                 }
                 return;
+            }
+
+            // Borrow the full library in the common view; allocate only for sorted/filtered views.
+            let mut visible_tracks: std::borrow::Cow<'_, [Track]> = std::borrow::Cow::Borrowed(&app.own_files);
+            if view == 1 {
+                let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                    .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                visible_tracks.to_mut().retain(|track| favorites.contains(track.id.as_str()));
+            } else if view == 2 || view == 8 {
+                let mut newest: Vec<_> = app.local_catalog_snapshot.iter()
+                    .filter(|track| view != 8 || track.last_played_ms.is_some()).collect();
+                newest.sort_by_key(|track| std::cmp::Reverse(if view == 8 {
+                    track.last_played_ms.unwrap_or(0)
+                } else { track.added_at_ms.unwrap_or(0) }));
+                let order: std::collections::HashMap<&str, usize> = newest.into_iter()
+                    .enumerate().map(|(index, track)| (track.id.as_str(), index)).collect();
+                visible_tracks.to_mut().sort_by_key(|track| order.get(track.id.as_str()).copied().unwrap_or(usize::MAX));
+                if view == 8 {
+                    visible_tracks.to_mut().retain(|track| order.contains_key(track.id.as_str()));
+                }
+            }
+            if let Some(value) = filter.as_deref() {
+                if (3..=7).contains(&view) {
+                    let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
+                        app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
+                    visible_tracks.to_mut().retain(|track| match view {
+                        3 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value)),
+                        4 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value)),
+                        5 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value)),
+                        6 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value)),
+                        7 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
+                        _ => true,
+                    });
+                }
+            }
+            if create_playlist {
+                let track_ids = app.selection.rows.iter()
+                    .filter_map(|index| visible_tracks.get(*index))
+                    .map(|track| track.id.clone()).collect();
+                app.dialog = Some(super::Dialog::LocalPlaylistName { id: None, name: String::new(), track_ids });
             }
 
             if !app.selection.rows.is_empty() {
