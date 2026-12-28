@@ -621,7 +621,8 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                         ui.label(RichText::new(count).font(theme::semibold(14.0)).color(theme::text()));
                         ui.add_space(10.0);
                         if !picked.is_empty() {
-                            if button(ui, crate::tr!("ui-add-playlist"), icon::LIST_PLUS, true).clicked() {
+                            if !matches!(page, Page::Library(LibTab::OwnFiles))
+                                && button(ui, crate::tr!("ui-add-playlist"), icon::LIST_PLUS, true).clicked() {
                                 acts.push(Action::AddToPlaylist(picked.clone()));
                             }
                             if matches!(page, Page::Library(LibTab::OwnFiles)) {
@@ -648,12 +649,14 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                             if own && button(ui, crate::tr!("ui-remove-playlist"), icon::LIST_MINUS, false).clicked() {
                                 acts.push(Action::RemoveFromPlaylist(app.selection.rows.iter().copied().collect()));
                             }
-                            let rate = match unlike_target {
-                                Some(target) => widgets::unlike_pill(ui, crate::tr!("ui-unlike"), wide, target),
-                                None => button(ui, crate::tr!("ui-like"), icon::HEART, false).clicked(),
-                            };
-                            if rate {
-                                acts.push(Action::LikeMany(picked.clone(), !all_liked));
+                            if !matches!(page, Page::Library(LibTab::OwnFiles)) {
+                                let rate = match unlike_target {
+                                    Some(target) => widgets::unlike_pill(ui, crate::tr!("ui-unlike"), wide, target),
+                                    None => button(ui, crate::tr!("ui-like"), icon::HEART, false).clicked(),
+                                };
+                                if rate {
+                                    acts.push(Action::LikeMany(picked.clone(), !all_liked));
+                                }
                             }
                             if button(ui, crate::tr!("ui-add-queue"), icon::LIST_MUSIC, false).clicked() {
                                 acts.extend(picked.iter().cloned().map(Action::Enqueue));
