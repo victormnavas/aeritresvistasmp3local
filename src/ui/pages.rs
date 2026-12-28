@@ -2387,7 +2387,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 if pill(ui, "Exportar M3U8", None, false).clicked() {
                     app.export_local_m3u();
                 }
-                if pill(ui, "Nueva playlist", Some(icon::LIST_PLUS), false).clicked() {
+                if pill(ui, "Nueva playlist", None, false).clicked() {
                     let track_ids = app.selection.rows.iter()
                         .filter_map(|index| visible_tracks.get(*index))
                         .map(|track| track.id.clone()).collect();
