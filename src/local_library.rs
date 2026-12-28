@@ -832,6 +832,35 @@ mod tests {
     }
 
     #[test]
+    fn updating_a_relinked_path_preserves_playlist_identity() {
+        let dir = temp_dir();
+        let old_path = dir.join("old.mp3");
+        let new_path = dir.join("new.mp3");
+        std::fs::write(&old_path, b"old").unwrap();
+        std::fs::write(&new_path, b"new").unwrap();
+        let mut library = LocalLibrary::open(&dir).unwrap();
+        let mut song = track(&dir, "local:stable-id", "Song");
+        song.path = old_path;
+        library.upsert_track(&song).unwrap();
+        let playlist = library.create_playlist("Keep me", false).unwrap();
+        library.add_playlist_entry(&playlist.id, PlaylistSource::Local, "local:stable-id").unwrap();
+
+        song.path = new_path.clone();
+        song.title = "Recovered song".into();
+        library.upsert_track(&song).unwrap();
+
+        let saved = library.tracks().unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].path, new_path);
+        assert_eq!(saved[0].title, "Recovered song");
+        let entries = library.playlist_entries(&playlist.id).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].track_id, "local:stable-id");
+        drop(library);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn missing_tracks_are_reported_without_removing_catalog_rows() {
         let dir = temp_dir();
         let mut library = LocalLibrary::open(&dir).unwrap();
