@@ -205,6 +205,26 @@ jobs:
           tar -tf $portable
           if ($LASTEXITCODE -ne 0) { throw "Portable ZIP failed its integrity listing." }
 
+      - name: Publish a separate preview release with verified packages
+        if: steps.port.outputs.conflicts != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="aeri-0.5.2-local-catalog-${GITHUB_SHA:0:7}"
+          INSTALLER="installer/Output/aeri-setup-${VERSION}.exe"
+          PORTABLE="installer/Output/aeri-portable-${VERSION}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$INSTALLER" "$PORTABLE" --clobber
+          else
+            gh release create "$TAG" "$INSTALLER" "$PORTABLE" \
+              --target "$GITHUB_SHA" \
+              --title "Aeri 0.5.2 — Catálogo local independiente" \
+              --prerelease \
+              --notes "Versión de vista previa de Aeri 0.5.2 con catálogo offline independiente: canciones, artistas, álbumes, playlists locales, favoritos e historial. No modifica ni reemplaza el release v0.5.2 existente. Compilación Windows x64 validada mediante GitHub Actions."
+          fi
+
       - name: Upload verified Windows packages
         if: steps.port.outputs.conflicts != 'true'
         uses: actions/upload-artifact@v5
