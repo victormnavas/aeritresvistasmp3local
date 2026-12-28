@@ -213,6 +213,32 @@ impl App {
         self.scan_local_paths(paths, ctx);
     }
 
+    /// Relink a missing catalog entry to a file selected by the user. Its catalog ID
+    /// stays stable so playlist entries and listening statistics remain attached.
+    pub(super) fn relink_missing_local_track(&mut self, old_id: &str) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Audio files", &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"])
+            .pick_file()
+        else { return };
+        let Some((mut playback, mut local)) = inspect_local_file(path) else { return };
+        playback.id = old_id.to_owned();
+        local.id = old_id.to_owned();
+        let Some(catalog) = self.local_catalog.as_mut() else { return };
+        if let Err(error) = catalog.upsert_track(&local) {
+            log::warn!("relink local track {old_id}: {error:#}");
+            return;
+        }
+        if let Some(existing) = self.own_files.iter_mut().find(|track| track.id == old_id) {
+            *existing = playback;
+        } else {
+            self.own_files.push(playback);
+        }
+        match catalog.tracks() {
+            Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+            Err(error) => log::warn!("refresh local catalog after relink: {error:#}"),
+        }
+    }
+
     /// Export the currently catalogued local tracks as an M3U8 file.
     pub(super) fn export_local_m3u(&mut self) {
         let Some(file) = rfd::FileDialog::new()
