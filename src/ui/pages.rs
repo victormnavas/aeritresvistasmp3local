@@ -2427,10 +2427,9 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                             }
                         } else if let Some(position) = remove_position
                             && let Some(catalog) = app.local_catalog.as_mut()
+                            && let Err(error) = catalog.remove_playlist_entry(&playlist.id, position)
                         {
-                            if let Err(error) = catalog.remove_playlist_entry(&playlist.id, position) {
-                                log::warn!("remove local playlist entry: {error:#}");
-                            }
+                            log::warn!("remove local playlist entry: {error:#}");
                         }
                     }
                 return;
