@@ -326,6 +326,8 @@ impl App {
             Ok(snapshot) => self.local_catalog_snapshot = snapshot,
             Err(error) => log::warn!("refresh local catalog after relink: {error:#}"),
         }
+        self.local_missing_scanned = false;
+        self.local_missing_snapshot.clear();
     }
 
     /// Export the currently catalogued local tracks as an M3U8 file.
