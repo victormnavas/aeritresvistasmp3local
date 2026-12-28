@@ -468,14 +468,18 @@ impl App {
                                 let result = if let Some(playlist_id) = id.as_deref() {
                                     catalog.rename_playlist(playlist_id, name.trim())
                                 } else {
-                                    catalog.create_playlist(name.trim(), false).map(|playlist| {
-                                        for track_id in track_ids.iter() {
-                                            if let Err(error) = catalog.add_playlist_entry(&playlist.id, crate::local_library::PlaylistSource::Local, track_id) {
-                                                log::warn!("add local track {track_id} to playlist {}: {error:#}", playlist.id);
+                                    match catalog.create_playlist(name.trim(), false) {
+                                        Ok(playlist) => {
+                                            for track_id in track_ids.iter() {
+                                                if let Err(error) = catalog.add_playlist_entry(&playlist.id, crate::local_library::PlaylistSource::Local, track_id) {
+                                                    log::warn!("add local track {track_id} to playlist {}: {error:#}", playlist.id);
+                                                }
                                             }
+                                            self.local_library_filter = Some(playlist.id);
+                                            Ok(())
                                         }
-                                        self.local_library_filter = Some(playlist.id);
-                                    }).map(|_| ())
+                                        Err(error) => Err(error),
+                                    }
                                 };
                                 if let Err(error) = result { log::warn!("save local playlist: {error:#}"); }
                                 if let Ok(snapshot) = catalog.tracks() { self.local_catalog_snapshot = snapshot; }
