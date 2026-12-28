@@ -2253,8 +2253,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
         LibTab::OwnFiles => {
             let view = app.local_library_view;
             let filter = app.local_library_filter.clone();
-            // The unfiltered "All" view borrows the existing playback list: no full-library
-            // clone or catalog index is built on every egui frame.
+            // Borrow the full library in the common view; allocate only for filtered/sorted views.
             let mut visible_tracks: std::borrow::Cow<'_, [Track]> = std::borrow::Cow::Borrowed(&app.own_files);
             if view == 1 {
                 let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
@@ -2274,7 +2273,57 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 }
             }
             if let Some(value) = filter.as_deref() {
-                if view == 11 {
+                if (3..=7).contains(&view) {
+                    let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
+                        app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
+                    visible_tracks.to_mut().retain(|track| match view {
+                        3 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value)),
+                        4 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value)),
+                        5 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value)),
+                        6 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value)),
+                        7 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
+                        _ => true,
+                    });
+                }
+            }
+
+            ui.horizontal_wrapped(|ui| {
+                if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
+                    app.import_local_files(ui.ctx());
+                }
+                if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
+                    app.import_local_folder(ui.ctx());
+                }
+                if pill(ui, "Importar M3U", None, false).clicked() {
+                    app.import_local_m3u(ui.ctx());
+                }
+                if pill(ui, "Exportar M3U8", None, false).clicked() {
+                    app.export_local_m3u();
+                }
+                if pill(ui, "Nueva playlist", None, false).clicked() {
+                    let track_ids = app.selection.rows.iter()
+                        .filter_map(|index| visible_tracks.get(*index))
+                        .map(|track| track.id.clone()).collect();
+                    app.dialog = Some(super::Dialog::LocalPlaylistName { id: None, name: String::new(), track_ids });
+                }
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                for (index, label) in [
+                    (0, "Todas"), (1, "Favoritos"), (2, "Recientes"),
+                    (3, "Artistas"), (4, "Álbumes"), (5, "Géneros"),
+                    (6, "Años"), (7, "Carpetas"), (8, "Historial"),
+                    (9, "Playlists"), (10, "Ausentes"), (11, "Duplicados"),
+                ] {
+                    if chip(ui, label, view == index).clicked() {
+                        app.local_library_view = index;
+                        app.local_library_filter = None;
+                        app.selection.clear();
+                    }
+                }
+            });
+
+            if view == 11 {
                 ui.add_space(12.0);
                 ui.label(RichText::new("El análisis compara SHA-256 de archivos del mismo tamaño. Se ejecuta solo cuando lo solicitas y nunca elimina ni modifica canciones.").color(theme::text_dim()));
                 ui.add_space(8.0);
@@ -2303,10 +2352,11 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 }
                 return;
             }
+
             if view == 10 {
                 let missing = app.local_catalog.as_ref().and_then(|catalog| catalog.missing_tracks().ok()).unwrap_or_default();
                 ui.add_space(12.0);
-                ui.label(RichText::new("Estos registros se conservan aunque el archivo original ya no esté en su ubicación anterior. Localiza el archivo para recuperar la ruta sin perder su identidad en las playlists.").color(theme::text_dim()));
+                ui.label(RichText::new("Los registros se conservan aunque el archivo haya cambiado de ubicación. Localiza el archivo nuevo para recuperar su ruta y mantener su identidad en playlists e historial.").color(theme::text_dim()));
                 ui.add_space(8.0);
                 if missing.is_empty() {
                     ui.label(RichText::new("No se encontraron archivos ausentes en el catálogo.").color(theme::text_dim()));
@@ -2322,9 +2372,13 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 }
                 return;
             }
+
             if view == 9 {
                 let playlists = app.local_catalog.as_ref().and_then(|catalog| catalog.playlists().ok()).unwrap_or_default();
                 ui.add_space(10.0);
+                if playlists.is_empty() {
+                    ui.label(RichText::new("Todavía no hay playlists locales. Pulsa «Nueva playlist» para crear la primera.").color(theme::text_dim()));
+                }
                 ui.horizontal_wrapped(|ui| {
                     for playlist in &playlists {
                         if chip(ui, &playlist.name, filter.as_deref() == Some(playlist.id.as_str())).clicked() {
@@ -2358,7 +2412,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                         });
                         ui.add_space(6.0);
                         if entries.is_empty() {
-                            ui.label(RichText::new("Esta playlist está vacía. Selecciona canciones en Archivos propios y usa «Añadir a playlist».").color(theme::text_dim()));
+                            ui.label(RichText::new("Esta playlist está vacía. Selecciona canciones en otra vista y usa «Añadir a playlist».").color(theme::text_dim()));
                         }
                         let mut remove_position = None;
                         for entry in &entries {
@@ -2378,12 +2432,10 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                             }
                         }
                     }
-                } else {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new("Crea una playlist desde tus canciones seleccionadas o elige una lista para administrarla.").color(theme::text_dim()));
                 }
                 return;
             }
+
             if !app.selection.rows.is_empty() {
                 let selected_ids: Vec<String> = app.selection.rows.iter()
                     .filter_map(|index| visible_tracks.get(*index))
@@ -2407,54 +2459,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                     });
                 }
             }
-            if (3..=7).contains(&view) {
-                    // Build the metadata index only for a selected metadata filter.
-                    let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
-                        app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
-                    let catalog = &catalog_by_id;
-                    visible_tracks.to_mut().retain(|track| match view {
-                        3 => catalog.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value)),
-                        4 => catalog.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value)),
-                        5 => catalog.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value)),
-                        6 => catalog.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value)),
-                        7 => catalog.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
-                        _ => true,
-                    });
-                }
-            }
-            ui.horizontal_wrapped(|ui| {
-                if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
-                    app.import_local_files(ui.ctx());
-                }
-                if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
-                    app.import_local_folder(ui.ctx());
-                }
-                if pill(ui, "Importar M3U", None, false).clicked() {
-                    app.import_local_m3u(ui.ctx());
-                }
-                if pill(ui, "Exportar M3U8", None, false).clicked() {
-                    app.export_local_m3u();
-                }
-                if pill(ui, "Nueva playlist", None, false).clicked() {
-                    let track_ids = app.selection.rows.iter()
-                        .filter_map(|index| visible_tracks.get(*index))
-                        .map(|track| track.id.clone()).collect();
-                    app.dialog = Some(super::Dialog::LocalPlaylistName { id: None, name: String::new(), track_ids });
-                }
-            });
-            ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                for (index, label) in [
-                    (0, "Todas"), (1, "Favoritos"), (2, "Recientes"),
-                    (3, "Artistas"), (4, "Álbumes"), (5, "Géneros"),
-                    (6, "Años"), (7, "Carpetas"), (8, "Historial"), (9, "Playlists"), (10, "Ausentes"), (11, "Duplicados"),
-                ] {
-                    if chip(ui, label, view == index).clicked() {
-                        app.local_library_view = index;
-                        app.local_library_filter = None;
-                    }
-                }
-            });
+
             if (3..=7).contains(&view) {
                 let mut choices = std::collections::BTreeSet::new();
                 for track in &app.local_catalog_snapshot {
