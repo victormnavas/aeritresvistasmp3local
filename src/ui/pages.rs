@@ -2282,10 +2282,10 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                     app.analyze_local_duplicates(ui.ctx());
                 }
                 let results = app.local_duplicate_results.lock().unwrap().clone();
+                if results.is_some() { app.local_duplicate_scanning = false; }
                 if app.local_duplicate_scanning {
                     ui.label(RichText::new("Analizando archivos locales…").color(theme::text_dim()));
                 } else if let Some(groups) = results {
-                    app.local_duplicate_scanning = false;
                     if groups.is_empty() {
                         ui.label(RichText::new("No se encontraron duplicados exactos.").color(theme::text_dim()));
                     }
