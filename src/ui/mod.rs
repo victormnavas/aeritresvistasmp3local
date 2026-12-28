@@ -102,6 +102,8 @@ pub enum Page {
     /// A Moods & genres category, by its browse params.
     Mood(String),
     Library(LibTab),
+    /// Independent on-device catalog, separate from the YouTube Music library.
+    LocalLibrary,
     Search(String),
     Album(String),
     Playlist(String),
@@ -180,7 +182,7 @@ pub(super) const START_PAGES: [(&str, Page); 12] = [
     ("podcasts", Page::Library(LibTab::Podcasts)),
     ("history", Page::Library(LibTab::History)),
     ("uploads", Page::Library(LibTab::Uploads)),
-    ("own-files", Page::Library(LibTab::OwnFiles)),
+    ("own-files", Page::LocalLibrary),
     ("downloads", Page::Library(LibTab::Downloads)),
 ];
 
@@ -188,6 +190,7 @@ fn start_page_label(page: &Page) -> String {
     match page {
         Page::Explore => crate::tr!("nav-explore").to_owned(),
         Page::Library(tab) => crate::tr!("nav-library-section", tab = tab.label()),
+        Page::LocalLibrary => "Música local".to_owned(),
         _ => crate::tr!("settings-home").to_owned(),
     }
 }
@@ -207,7 +210,7 @@ fn start_choice(saved: &str) -> Page {
 fn start_page(choice: &Page, logged_in: bool, podcasts: bool) -> Page {
     match choice {
         Page::Library(LibTab::Podcasts) if !podcasts => Page::Home,
-        Page::Library(t) if !logged_in && !matches!(*t, LibTab::Downloads | LibTab::OwnFiles) => Page::Home,
+        Page::Library(t) if !logged_in && !matches!(*t, LibTab::Downloads) => Page::Home,
         p => p.clone(),
     }
 }
@@ -2258,7 +2261,7 @@ impl App {
                 None
             }
             // On this computer: no request, and the files are read again on each visit.
-            Page::Library(LibTab::OwnFiles) => None,
+            Page::LocalLibrary => None,
             Page::Library(LibTab::Downloads) => {
                 self.read_downloads();
                 self.all_downloaded.clear();
@@ -2278,7 +2281,7 @@ impl App {
             Page::Library(LibTab::Uploads) => self.uploads.is_some(),
             Page::Library(LibTab::Songs) => self.opened(LIKED_MUSIC).is_some(),
             Page::Library(LibTab::Saved) => self.opened(LIBRARY_SONGS).is_some(),
-            Page::Library(LibTab::Downloads | LibTab::OwnFiles) => true,
+            Page::Library(LibTab::Downloads) | Page::LocalLibrary => true,
             Page::Library(_) => self.library.is_some(),
             _ => false,
         };

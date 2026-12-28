@@ -771,6 +771,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
     nav(ui, icon::HOUSE, crate::tr!("settings-home"), Page::Home, p == Page::Home, &mut go_to);
     nav(ui, icon::COMPASS, crate::tr!("nav-explore"), Page::Explore, matches!(p, Page::Explore | Page::NewReleases | Page::Mood(_)), &mut go_to);
     nav(ui, icon::LIBRARY, crate::tr!("nav-library"), Page::Library(LibTab::Playlists), matches!(p, Page::Library(_)), &mut go_to);
+    nav(ui, icon::FOLDER_OPEN, "Música local", Page::LocalLibrary, p == Page::LocalLibrary, &mut go_to);
     let jam_label = match app.jam.member_count() {
         n if app.jam.active() && n > 0 => crate::tr!("jam-listening-count", count = n),
         _ => crate::tr!("nav-listen-together").to_owned(),
@@ -804,7 +805,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         if !app.logged_in {
             // The Library page asks itself (all but Downloads, which needs no account): two
             // prompts side by side would be one too many.
-            if matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads | LibTab::OwnFiles)) {
+            if matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads)) {
                 return;
             }
             // In a low window it scrolls, as the playlists do, rather than run under Settings: no

@@ -63,6 +63,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
             Page::Album(id) | Page::Playlist(id) => collection(app, ui, id, now),
             Page::Artist(id) => artist(app, ui, id, now),
             Page::Library(tab) => library(app, ui, *tab, now),
+            Page::LocalLibrary => library(app, ui, LibTab::OwnFiles, now),
             Page::Settings => {}
             Page::Transfer => super::transfer::page(app, ui, now),
             Page::Jam => super::jam::page(app, ui),
@@ -491,7 +492,7 @@ fn sort_options(page: &Page) -> Vec<(Sort, &'static str)> {
         Page::Library(LibTab::Songs) => (crate::tr!("ui-recently-liked"), true),
         Page::Library(LibTab::Saved) => (crate::tr!("ui-recently-added"), true),
         Page::Library(LibTab::History) => (crate::tr!("ui-recently-played"), true),
-        Page::Library(LibTab::Uploads | LibTab::OwnFiles) => (crate::tr!("ui-recently-added"), true),
+        Page::Library(LibTab::Uploads) | Page::LocalLibrary => (crate::tr!("ui-recently-added"), true),
         Page::Library(LibTab::Downloads) => (crate::tr!("ui-newest-first"), true),
         Page::Library(LibTab::Playlists | LibTab::Albums | LibTab::Artists | LibTab::Podcasts) => return vec![(Sort::Default, crate::tr!("ui-recent")), (Sort::Title, "A–Z"), (Sort::TitleDesc, "Z–A")],
         _ => return Vec::new(),
@@ -572,7 +573,7 @@ fn selectable<'a>(app: &'a App, page: &Page) -> Option<(&'a [Track], bool)> {
         Page::Library(LibTab::Saved) => app.opened(super::LIBRARY_SONGS).map(|o| (o.c.tracks.as_slice(), false)),
         Page::Library(LibTab::History) => app.history.as_deref().map(|h| (h, false)),
         Page::Library(LibTab::Uploads) => app.uploads.as_deref().map(|u| (u, false)),
-        Page::Library(LibTab::OwnFiles) => Some((app.own_files.as_slice(), false)),
+        Page::LocalLibrary => Some((app.own_files.as_slice(), false)),
         Page::Library(LibTab::Downloads) => app.downloads.as_deref().map(|d| (d, false)),
         _ => None,
     }
@@ -580,7 +581,7 @@ fn selectable<'a>(app: &'a App, page: &Page) -> Option<(&'a [Track], bool)> {
 
 /// While selecting: a bar floating over the bottom of the page with what to do with the picks.
 fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
-    if !app.selection.on(page) || matches!(page, Page::Library(LibTab::OwnFiles)) {
+    if !app.selection.on(page) || matches!(page, Page::LocalLibrary) {
         // OwnFiles has filtered/sorted catalog views and its own selection toolbar below.
         // The generic bar indexes app.own_files directly and would target the wrong songs.
         return;
@@ -623,11 +624,11 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                         ui.label(RichText::new(count).font(theme::semibold(14.0)).color(theme::text()));
                         ui.add_space(10.0);
                         if !picked.is_empty() {
-                            if !matches!(page, Page::Library(LibTab::OwnFiles))
+                            if !matches!(page, Page::LocalLibrary)
                                 && button(ui, crate::tr!("ui-add-playlist"), icon::LIST_PLUS, true).clicked() {
                                 acts.push(Action::AddToPlaylist(picked.clone()));
                             }
-                            if matches!(page, Page::Library(LibTab::OwnFiles)) {
+                            if matches!(page, Page::LocalLibrary) {
                                 let local_ids: Vec<String> = picked.iter().filter(|track| track.id.starts_with("local:")).map(|track| track.id.clone()).collect();
                                 if !local_ids.is_empty() {
                                     let favorite_ids: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
@@ -651,7 +652,7 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                             if own && button(ui, crate::tr!("ui-remove-playlist"), icon::LIST_MINUS, false).clicked() {
                                 acts.push(Action::RemoveFromPlaylist(app.selection.rows.iter().copied().collect()));
                             }
-                            if !matches!(page, Page::Library(LibTab::OwnFiles)) {
+                            if !matches!(page, Page::LocalLibrary) {
                                 let rate = match unlike_target {
                                     Some(target) => widgets::unlike_pill(ui, crate::tr!("ui-unlike"), wide, target),
                                     None => button(ui, crate::tr!("ui-like"), icon::HEART, false).clicked(),
@@ -663,7 +664,7 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                             if button(ui, crate::tr!("ui-add-queue"), icon::LIST_MUSIC, false).clicked() {
                                 acts.extend(picked.iter().cloned().map(Action::Enqueue));
                             }
-                            if !matches!(page, Page::Library(LibTab::Downloads | LibTab::OwnFiles)) && button(ui, crate::tr!("settings-download"), icon::DOWNLOAD, false).clicked() {
+                            if !matches!(page, Page::Library(LibTab::Downloads) | Page::LocalLibrary) && button(ui, crate::tr!("settings-download"), icon::DOWNLOAD, false).clicked() {
                                 acts.push(Action::DownloadMany(None, String::new(), Some(picked.clone())));
                             }
                         }
@@ -2165,8 +2166,13 @@ fn more_link(ui: &mut Ui, label: &str) -> bool {
 // ------------------------------------------------------------------ library
 
 fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
-    page_title(ui, tr!("nav-library"));
+    if tab == LibTab::OwnFiles {
+        page_title(ui, "Música local");
+    } else {
+        page_title(ui, tr!("nav-library"));
+    }
     ui.add_space(12.0);
+    if tab != LibTab::OwnFiles {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let podcasts = app.show_podcasts;
@@ -2183,6 +2189,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
         }
     });
     ui.add_space(12.0);
+    }
     // Downloads are on this computer; the rest is the account's.
     if !app.logged_in && !matches!(tab, LibTab::Downloads | LibTab::OwnFiles) {
         ui.add_space(10.0);
