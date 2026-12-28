@@ -415,6 +415,9 @@ enum Dialog {
     /// `query` narrows the list down to the playlists whose names have its words.
     PickPlaylist { tracks: Vec<Track>, query: String, ticks: dialogs::Ticks },
     NewPlaylist { title: String, tracks: Vec<Track> },
+    /// Create or rename a playlist in the independent local catalog.
+    LocalPlaylistName { id: Option<String>, name: String, track_ids: Vec<String> },
+    ConfirmLocalPlaylistDelete { id: String, title: String },
     /// `thumbs`: its cover now; `cover`: what Save does to it.
     EditPlaylist { id: String, title: String, description: String, privacy: Option<String>, thumbs: Vec<crate::model::Thumb>, cover: Option<NewCover> },
     ConfirmDelete { id: String, title: String },
