@@ -2535,17 +2535,40 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                     }
                 }
                 ui.add_space(6.0);
+                let filter_search_id = egui::Id::new(("local-library-filter-search", view));
+                let mut filter_query = ui.ctx().data(|data| data.get_temp::<String>(filter_search_id)).unwrap_or_default();
+                let query = filter_query.trim().to_lowercase();
+                let filter_hint = match view {
+                    3 => "Buscar artista…",
+                    4 => "Buscar álbum…",
+                    5 => "Buscar género…",
+                    6 => "Buscar año…",
+                    _ => "Buscar carpeta…",
+                };
                 ui.horizontal_wrapped(|ui| {
-                    if chip(ui, "Todos", filter.is_none()).clicked() {
-                        app.local_library_filter = None;
-                    }
-                    for value in choices {
-                        let selected = filter.as_deref() == Some(value.as_str());
-                        if chip(ui, &value, selected).clicked() {
-                            app.local_library_filter = Some(value);
-                        }
-                    }
+                    ui.label(RichText::new("Filtrar por:").color(theme::text_dim()));
+                    ui.menu_button(filter.as_deref().unwrap_or("Todos"), |ui| {
+                        ui.set_min_width(280.0);
+                        ui.add(egui::TextEdit::singleline(&mut filter_query).hint_text(filter_hint));
+                        ui.separator();
+                        egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                            if ui.selectable_label(filter.is_none(), "Todos").clicked() {
+                                app.local_library_filter = None;
+                                app.selection.clear();
+                                ui.close();
+                            }
+                            for value in choices.iter().filter(|value| query.is_empty() || value.to_lowercase().contains(&query)) {
+                                let selected = filter.as_deref() == Some(value.as_str());
+                                if ui.selectable_label(selected, value).clicked() {
+                                    app.local_library_filter = Some(value.clone());
+                                    app.selection.clear();
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
                 });
+                ui.ctx().data_mut(|data| data.insert_temp(filter_search_id, filter_query));
             }
             ui.add_space(8.0);
             if !visible_tracks.is_empty() {
