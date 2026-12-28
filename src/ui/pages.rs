@@ -2252,41 +2252,41 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
         }
         LibTab::OwnFiles => {
             let view = app.local_library_view;
-            let mut visible_tracks = app.own_files.clone();
             let filter = app.local_library_filter.clone();
-            // Local metadata lives in LocalTrack, not the shared YouTube Music Track model.
-            // Build this index once so filtering stays linear even for large libraries.
-            let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
-                app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
-            match view {
-                1 => {
-                    let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
-                        .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
-                    visible_tracks.retain(|track| favorites.contains(track.id.as_str()));
+            // The unfiltered "All" view borrows the existing playback list: no full-library
+            // clone or catalog index is built on every egui frame.
+            let mut visible_tracks: std::borrow::Cow<'_, [Track]> = std::borrow::Cow::Borrowed(&app.own_files);
+            if view == 1 {
+                let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                    .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                visible_tracks.to_mut().retain(|track| favorites.contains(track.id.as_str()));
+            } else if view == 2 || view == 8 {
+                let mut newest: Vec<_> = app.local_catalog_snapshot.iter()
+                    .filter(|track| view != 8 || track.last_played_ms.is_some()).collect();
+                newest.sort_by_key(|track| std::cmp::Reverse(if view == 8 {
+                    track.last_played_ms.unwrap_or(0)
+                } else { track.added_at_ms.unwrap_or(0) }));
+                let order: std::collections::HashMap<&str, usize> = newest.into_iter()
+                    .enumerate().map(|(index, track)| (track.id.as_str(), index)).collect();
+                visible_tracks.to_mut().sort_by_key(|track| order.get(track.id.as_str()).copied().unwrap_or(usize::MAX));
+                if view == 8 {
+                    visible_tracks.to_mut().retain(|track| order.contains_key(track.id.as_str()));
                 }
-                2 | 8 => {
-                    let mut newest: Vec<_> = app.local_catalog_snapshot.iter()
-                        .filter(|track| view != 8 || track.last_played_ms.is_some()).collect();
-                    newest.sort_by_key(|track| std::cmp::Reverse(if view == 8 {
-                        track.last_played_ms.unwrap_or(0)
-                    } else { track.added_at_ms.unwrap_or(0) }));
-                    let order: std::collections::HashMap<&str, usize> = newest.into_iter()
-                        .enumerate().map(|(index, track)| (track.id.as_str(), index)).collect();
-                    visible_tracks.sort_by_key(|track| order.get(track.id.as_str()).copied().unwrap_or(usize::MAX));
-                    if view == 8 {
-                        visible_tracks.retain(|track| order.contains_key(track.id.as_str()));
-                    }
-                }
-                _ => {}
             }
             if let Some(value) = filter.as_deref() {
-                match view {
-                    3 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value))),
-                    4 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value))),
-                    5 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value))),
-                    6 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value))),
-                    7 => visible_tracks.retain(|track| catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value))),
-                    _ => {}
+                if (3..=7).contains(&view) {
+                    // Build the metadata index only for a selected metadata filter.
+                    let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
+                        app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
+                    let catalog = &catalog_by_id;
+                    visible_tracks.to_mut().retain(|track| match view {
+                        3 => catalog.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value)),
+                        4 => catalog.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value)),
+                        5 => catalog.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value)),
+                        6 => catalog.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value)),
+                        7 => catalog.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
+                        _ => true,
+                    });
                 }
             }
             ui.horizontal_wrapped(|ui| {
@@ -2348,7 +2348,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                         app.actions.push(play_all(&app.find, &app.page, &visible_tracks));
                     }
                     if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() {
-                        app.actions.push(Action::Shuffle(visible_tracks.clone()));
+                        app.actions.push(Action::Shuffle(visible_tracks.to_vec()));
                     }
                     select_pill(ui, &mut app.selection, &app.page);
                     find_box_right(ui, &mut app.find, &mut app.selection, &app.page, &visible_tracks);
