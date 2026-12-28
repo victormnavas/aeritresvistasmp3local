@@ -805,7 +805,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         if !app.logged_in {
             // The Library page asks itself (all but Downloads, which needs no account): two
             // prompts side by side would be one too many.
-            if matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads)) {
+            if p == Page::LocalLibrary || matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads)) {
                 return;
             }
             // In a low window it scrolls, as the playlists do, rather than run under Settings: no
@@ -833,6 +833,12 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         }
         // No room for the heading either: nothing, rather than a heading under Settings.
         if list_h < 20.0 * (1.0 - t) + ui.spacing().item_spacing.y {
+            return;
+        }
+
+        // Local playlists are managed in the Local page itself. Never show the account's
+        // YouTube Music playlists in this section, where they could be mistaken for offline lists.
+        if p == Page::LocalLibrary {
             return;
         }
         // The heading folds away with the labels.
