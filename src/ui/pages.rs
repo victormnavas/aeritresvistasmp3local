@@ -2291,7 +2291,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
                     app.import_local_files(ui.ctx());
                 }
-                if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
+                if pill(ui, "Añadir / actualizar carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
                     app.import_local_folder(ui.ctx());
                 }
                 if pill(ui, "Importar M3U", None, false).clicked() {
@@ -2356,7 +2356,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             if view == 10 {
                 let missing = app.local_catalog.as_ref().and_then(|catalog| catalog.missing_tracks().ok()).unwrap_or_default();
                 ui.add_space(12.0);
-                ui.label(RichText::new("Los registros se conservan aunque el archivo haya cambiado de ubicación. Localiza el archivo nuevo para recuperar su ruta y mantener su identidad en playlists e historial.").color(theme::text_dim()));
+                ui.label(RichText::new("Los registros se conservan aunque el archivo haya cambiado de ubicación o una unidad extraíble esté desconectada. Reconecta la unidad y actualiza su carpeta; si el archivo se movió, localiza la nueva ruta para conservar su identidad en playlists e historial.").color(theme::text_dim()));
                 ui.add_space(8.0);
                 if missing.is_empty() {
                     ui.label(RichText::new("No se encontraron archivos ausentes en el catálogo.").color(theme::text_dim()));
