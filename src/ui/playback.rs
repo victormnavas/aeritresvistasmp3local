@@ -888,6 +888,17 @@ impl App {
         // Noted again once it's playing: one that fails to start has got nowhere.
         self.left_from = None;
         let Some(track) = self.current().cloned() else { return };
+        // Count every newly started local track, including tracks reached by queue advance.
+        // Swaps, buffering retries and resume-only starts pass report=false and are not counted twice.
+        if report && track.id.starts_with("local:")
+            && let Some(catalog) = self.local_catalog.as_mut()
+        {
+            if let Err(error) = catalog.record_play(&track.id) {
+                log::warn!("record local playback {}: {error:#}", track.id);
+            } else if let Ok(snapshot) = catalog.tracks() {
+                self.local_catalog_snapshot = snapshot;
+            }
+        }
         self.note_list_place(&track.id);
         // A link's time goes before where it was left (#597).
         let linked = if at.is_zero() && !swap && !kept { self.link_start(&track.id, track.duration) } else { None };
