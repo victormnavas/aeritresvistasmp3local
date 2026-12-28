@@ -728,6 +728,9 @@ pub struct App {
     local_library_view: usize,
     /// Selected artist, album, genre, year, or folder within the local-library browse view.
     local_library_filter: Option<String>,
+    /// Missing-file results are cached; disk checks run only on first view or explicit refresh.
+    local_missing_snapshot: Vec<crate::local_library::LocalTrack>,
+    local_missing_scanned: bool,
     /// Results from an explicitly requested local duplicate scan; hashes are computed off-thread.
     local_duplicate_results: std::sync::Arc<std::sync::Mutex<Option<Vec<Vec<String>>>>>,
     local_duplicate_scanning: bool,
@@ -1603,6 +1606,8 @@ impl App {
             local_catalog_snapshot,
             local_library_view: 0,
             local_library_filter: None,
+            local_missing_snapshot: Vec::new(),
+            local_missing_scanned: false,
             local_duplicate_results: std::sync::Arc::new(std::sync::Mutex::new(None)),
             local_duplicate_scanning: false,
             local_imported: Default::default(),
@@ -2794,6 +2799,8 @@ impl eframe::App for App {
                     Err(error) => log::warn!("could not refresh local catalog view: {error:#}"),
                 }
             }
+            self.local_missing_scanned = false;
+            self.local_missing_snapshot.clear();
         }
         self.settings_file_picked(ctx, frame);
         self.poll_move_downloads(ctx, frame);
