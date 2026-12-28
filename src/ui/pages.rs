@@ -2364,14 +2364,26 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                         });
                         let entries = app.local_catalog.as_ref().and_then(|catalog| catalog.playlist_entries(&playlist.id).ok()).unwrap_or_default();
                         let has_youtube = entries.iter().any(|entry| entry.source == crate::local_library::PlaylistSource::YouTubeMusic);
-                        let tracks: Vec<Track> = entries.iter().filter(|entry| entry.source == crate::local_library::PlaylistSource::Local)
-                            .filter_map(|entry| app.own_files.iter().find(|track| track.id == entry.track_id).cloned()).collect();
+                        let local_entry_count = entries.iter().filter(|entry| entry.source == crate::local_library::PlaylistSource::Local).count();
+                        let own_by_id: std::collections::HashMap<&str, &Track> =
+                            app.own_files.iter().map(|track| (track.id.as_str(), track)).collect();
+                        let available_local_count = entries.iter().filter(|entry| entry.source == crate::local_library::PlaylistSource::Local)
+                            .filter(|entry| own_by_id.contains_key(entry.track_id.as_str())).count();
+                        let has_missing_local = available_local_count != local_entry_count;
                         ui.horizontal_wrapped(|ui| {
-                            if pill(ui, "Reproducir", Some(icon::PLAY), false).clicked() && !tracks.is_empty() && !has_youtube {
-                                app.actions.push(Action::PlayOffline(tracks.clone(), 0));
+                            if pill(ui, "Reproducir", Some(icon::PLAY), false).clicked()
+                                && local_entry_count > 0 && !has_youtube && !has_missing_local {
+                                let tracks: Vec<Track> = entries.iter()
+                                    .filter(|entry| entry.source == crate::local_library::PlaylistSource::Local)
+                                    .filter_map(|entry| own_by_id.get(entry.track_id.as_str()).map(|track| (*track).clone()))
+                                    .collect();
+                                app.actions.push(Action::PlayOffline(tracks, 0));
                             }
                             if has_youtube {
                                 ui.label(RichText::new("Esta lista contiene canciones de YouTube Music; la reproducción mixta aún no está conectada.").color(theme::text_dim()));
+                            }
+                            if has_missing_local {
+                                ui.label(RichText::new("Hay archivos ausentes; recupéralos antes de reproducir la playlist completa.").color(theme::text_dim()));
                             }
                         });
                         ui.add_space(6.0);
@@ -2379,16 +2391,29 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                             ui.label(RichText::new("Esta playlist está vacía. Selecciona canciones en otra vista y usa «Añadir a playlist».").color(theme::text_dim()));
                         }
                         let mut remove_position = None;
+                        let mut move_entry = None;
                         for entry in &entries {
                             ui.horizontal(|ui| {
                                 let title = if entry.source == crate::local_library::PlaylistSource::Local {
-                                    app.own_files.iter().find(|track| track.id == entry.track_id).map(|track| track.title.as_str()).unwrap_or("Archivo no disponible")
+                                    own_by_id.get(entry.track_id.as_str()).map(|track| track.title.as_str()).unwrap_or("Archivo no disponible")
                                 } else { "Entrada de YouTube Music" };
                                 ui.label(title);
+                                if entry.position > 0 && pill(ui, "↑", None, false).clicked() {
+                                    move_entry = Some((entry.position, entry.position - 1));
+                                }
+                                if (entry.position as usize) + 1 < entries.len() && pill(ui, "↓", None, false).clicked() {
+                                    move_entry = Some((entry.position, entry.position + 1));
+                                }
                                 if pill(ui, "Quitar", None, false).clicked() { remove_position = Some(entry.position); }
                             });
                         }
-                        if let Some(position) = remove_position {
+                        if let Some((from, to)) = move_entry {
+                            if let Some(catalog) = app.local_catalog.as_mut() {
+                                if let Err(error) = catalog.move_playlist_entry(&playlist.id, from, to) {
+                                    log::warn!("reorder local playlist entry: {error:#}");
+                                }
+                            }
+                        } else if let Some(position) = remove_position {
                             if let Some(catalog) = app.local_catalog.as_mut() {
                                 if let Err(error) = catalog.remove_playlist_entry(&playlist.id, position) {
                                     log::warn!("remove local playlist entry: {error:#}");
