@@ -879,6 +879,20 @@ impl App {
         }
     }
 
+    /// Record a local track only when it actually becomes the current queue item.
+    fn record_local_play(&mut self, track_id: &str) {
+        if !track_id.starts_with("local:") {
+            return;
+        }
+        if let Some(catalog) = self.local_catalog.as_mut() {
+            if let Err(error) = catalog.record_play(track_id) {
+                log::warn!("record local playback {track_id}: {error:#}");
+            } else if let Ok(snapshot) = catalog.tracks() {
+                self.local_catalog_snapshot = snapshot;
+            }
+        }
+    }
+
     /// `Swap`: the same play going on as its song version or its music video, from `at`.
     fn start_current(&mut self, at: Duration, report: bool, start: Start) {
         let kept = matches!(start, Start::Kept);
@@ -888,16 +902,9 @@ impl App {
         // Noted again once it's playing: one that fails to start has got nowhere.
         self.left_from = None;
         let Some(track) = self.current().cloned() else { return };
-        // Count every newly started local track, including tracks reached by queue advance.
-        // Swaps, buffering retries and resume-only starts pass report=false and are not counted twice.
-        if report && track.id.starts_with("local:")
-            && let Some(catalog) = self.local_catalog.as_mut()
-        {
-            if let Err(error) = catalog.record_play(&track.id) {
-                log::warn!("record local playback {}: {error:#}", track.id);
-            } else if let Ok(snapshot) = catalog.tracks() {
-                self.local_catalog_snapshot = snapshot;
-            }
+        // Swaps, buffering retries and resume-only starts pass report=false.
+        if report {
+            self.record_local_play(&track.id);
         }
         self.note_list_place(&track.id);
         // A link's time goes before where it was left (#597).
@@ -1337,6 +1344,7 @@ impl App {
         self.buffering = false;
         self.seek_drag = None;
         let track = self.current().cloned().unwrap_or(staged.track);
+        self.record_local_play(&track.id);
         // Gapless is on by default: most songs of a playlist played through start here.
         self.note_list_place(&track.id);
         let shown = match staged.song {
