@@ -85,6 +85,58 @@ fn inspect_local_file(path: std::path::PathBuf) -> Option<(Track, crate::local_l
     Some((playback, catalog))
 }
 
+/// Keep at most two small batches waiting for the UI thread. A slow UI therefore applies
+/// back-pressure instead of allowing a large folder scan to accumulate unbounded RAM.
+fn enqueue_local_batch(
+    result: &super::LocalImportQueue,
+    wake: &egui::Context,
+    batch: &mut Vec<(Track, crate::local_library::LocalTrack)>,
+) {
+    const MAX_PENDING: usize = 128;
+    if batch.is_empty() {
+        return;
+    }
+    loop {
+        let mut pending = result.lock().unwrap();
+        match pending.as_mut() {
+            None => {
+                *pending = Some(std::mem::take(batch));
+                break;
+            }
+            Some(queued) if queued.len() + batch.len() <= MAX_PENDING => {
+                queued.append(batch);
+                break;
+            }
+            Some(_) => {
+                drop(pending);
+                wake.request_repaint();
+                std::thread::sleep(Duration::from_millis(15));
+            }
+        }
+    }
+    wake.request_repaint();
+}
+
+/// Inspect a bounded number of files at a time and hand each batch to the UI.
+fn scan_local_paths_batched(
+    paths: impl IntoIterator<Item = std::path::PathBuf>,
+    result: &super::LocalImportQueue,
+    wake: &egui::Context,
+) {
+    const BATCH_SIZE: usize = 64;
+    let mut paths_batch = Vec::with_capacity(BATCH_SIZE);
+    let mut tracks_batch = Vec::with_capacity(BATCH_SIZE);
+    for path in paths {
+        paths_batch.push(path);
+        if paths_batch.len() == BATCH_SIZE {
+            tracks_batch.extend(paths_batch.drain(..).filter_map(inspect_local_file));
+            enqueue_local_batch(result, wake, &mut tracks_batch);
+        }
+    }
+    tracks_batch.extend(paths_batch.into_iter().filter_map(inspect_local_file));
+    enqueue_local_batch(result, wake, &mut tracks_batch);
+}
+
 impl App {
     /// Pick audio files; validation and tag reading happen on a worker thread.
     pub(super) fn import_local_files(&mut self, ctx: &egui::Context) {
@@ -101,9 +153,11 @@ impl App {
         let result = self.local_imported.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let mut pending = vec![folder];
-            let mut paths = Vec::new();
-            while let Some(dir) = pending.pop() {
+            const BATCH_SIZE: usize = 64;
+            let mut pending_dirs = vec![folder];
+            let mut paths_batch = Vec::with_capacity(BATCH_SIZE);
+            let mut tracks_batch = Vec::with_capacity(BATCH_SIZE);
+            while let Some(dir) = pending_dirs.pop() {
                 let entries = match std::fs::read_dir(&dir) {
                     Ok(entries) => entries,
                     Err(error) => {
@@ -114,32 +168,27 @@ impl App {
                 for entry in entries.flatten() {
                     let path = entry.path();
                     match entry.file_type() {
-                        Ok(kind) if kind.is_dir() => pending.push(path),
-                        Ok(kind) if kind.is_file() && local_audio_extension(&path) => paths.push(path),
+                        Ok(kind) if kind.is_dir() => pending_dirs.push(path),
+                        Ok(kind) if kind.is_file() && local_audio_extension(&path) => {
+                            paths_batch.push(path);
+                            if paths_batch.len() == BATCH_SIZE {
+                                tracks_batch.extend(paths_batch.drain(..).filter_map(inspect_local_file));
+                                enqueue_local_batch(&result, &wake, &mut tracks_batch);
+                            }
+                        }
                         _ => {}
                     }
                 }
             }
-            let tracks: Vec<(Track, crate::local_library::LocalTrack)> = paths.into_iter().filter_map(inspect_local_file).collect();
-            let mut pending = result.lock().unwrap();
-            let mut merged = pending.take().unwrap_or_default();
-            merged.extend(tracks);
-            *pending = Some(merged);
-            wake.request_repaint();
+            tracks_batch.extend(paths_batch.into_iter().filter_map(inspect_local_file));
+            enqueue_local_batch(&result, &wake, &mut tracks_batch);
         });
     }
 
     fn scan_local_paths(&self, paths: Vec<std::path::PathBuf>, ctx: &egui::Context) {
         let result = self.local_imported.clone();
         let wake = ctx.clone();
-        std::thread::spawn(move || {
-            let tracks: Vec<(Track, crate::local_library::LocalTrack)> = paths.into_iter().filter_map(inspect_local_file).collect();
-            let mut pending = result.lock().unwrap();
-            let mut merged = pending.take().unwrap_or_default();
-            merged.extend(tracks);
-            *pending = Some(merged);
-            wake.request_repaint();
-        });
+        std::thread::spawn(move || scan_local_paths_batched(paths, &result, &wake));
     }
 
     pub(super) fn heard_like_action(&self, like: bool) -> Option<Action> {
