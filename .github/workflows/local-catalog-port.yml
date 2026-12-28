@@ -1,0 +1,248 @@
+name: Aeri 0.5.2 local catalog integration
+
+on:
+  push:
+    branches:
+      - feature/aeri-052-offline-catalog-port
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aeri-local-catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integrate-test-build:
+    name: Port local catalog, test and package Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout working branch
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Fetch source catalog branch
+        shell: bash
+        run: |
+          git fetch origin main feature/local-library-catalog
+
+      - name: Port only the local-catalog changes onto 0.5.2
+        id: port
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=a26120c18c66ecefbfdae9b19eab64a56008b2cd
+          SOURCE=19fe365052396b9d35f2f17dd3d7cc22a910c7d2
+          git cat-file -e "${BASE}^{commit}"
+          git cat-file -e "${SOURCE}^{commit}"
+          git diff --binary "$BASE" "$SOURCE" -- \
+            src/local_library.rs \
+            src/local_playlist_file.rs \
+            src/main.rs \
+            src/ui/actions.rs \
+            src/ui/dialogs.rs \
+            src/ui/mod.rs \
+            src/ui/pages.rs \
+            src/ui/playback.rs \
+            src/ui/shell.rs > "$RUNNER_TEMP/local-catalog.patch"
+          test -s "$RUNNER_TEMP/local-catalog.patch"
+          if [ -f src/local_library.rs ] && grep -q 'pub struct LocalLibrary' src/local_library.rs && grep -q 'local_catalog: Option' src/ui/mod.rs; then
+            echo "The independent local catalog is already integrated; preserving subsequent UI fixes."
+            echo "conflicts=false" >> "$GITHUB_OUTPUT"
+          else
+          if ! git apply --3way --index "$RUNNER_TEMP/local-catalog.patch"; then
+            echo "::warning::Resolving overlapping local-import hunks by retaining the source catalog implementation; all non-conflicting 0.5.2 code remains merged."
+            python - <<'PY'
+          from pathlib import Path
+
+          for name in ("src/ui/actions.rs", "src/ui/shell.rs"):
+              path = Path(name)
+              lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+              output = []
+              in_conflict = False
+              take_theirs = False
+              theirs = []
+              for line in lines:
+                  if line.startswith("<<<<<<< ours"):
+                      if in_conflict:
+                          raise SystemExit(f"Nested conflict marker in {name}")
+                      in_conflict = True
+                      take_theirs = False
+                      theirs = []
+                  elif in_conflict and line.startswith("======="):
+                      take_theirs = True
+                  elif in_conflict and line.startswith(">>>>>>> theirs"):
+                      output.extend(theirs)
+                      in_conflict = False
+                      take_theirs = False
+                      theirs = []
+                  elif in_conflict:
+                      if take_theirs:
+                          theirs.append(line)
+                  else:
+                      output.append(line)
+              if in_conflict:
+                  raise SystemExit(f"Unclosed conflict marker in {name}")
+              merged = "".join(output)
+              if any(marker in merged for marker in ("<<<<<<<", "=======", ">>>>>>>")):
+                  raise SystemExit(f"Conflict marker remains in {name}")
+              path.write_text(merged, encoding="utf-8", newline="")
+              print(f"Resolved source-side conflict hunks in {name}")
+          PY
+            git add src/ui/actions.rs src/ui/shell.rs
+          fi
+          if [ -n "$(git ls-files -u)" ]; then
+            echo "::error::Unresolved merge entries remain."
+            git status --short
+            exit 1
+          fi
+          git status --short
+          echo "conflicts=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit integrated local catalog to this work branch
+        if: steps.port.outputs.conflicts != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/local_library.rs src/local_playlist_file.rs src/main.rs src/ui/actions.rs src/ui/dialogs.rs src/ui/mod.rs src/ui/pages.rs src/ui/playback.rs src/ui/shell.rs
+          if ! git diff --cached --quiet; then
+            git commit -m "Port independent local catalog to Aeri 0.5.2"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "The catalog changes are already present."
+          fi
+
+      - name: Install Rust stable with lint and format tools
+        if: steps.port.outputs.conflicts != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Restore Rust build cache
+        if: steps.port.outputs.conflicts != 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format and commit the new local catalog modules
+        if: steps.port.outputs.conflicts != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustfmt src/local_library.rs src/local_playlist_file.rs
+          git add src/local_library.rs src/local_playlist_file.rs
+          if ! git diff --cached --quiet; then
+            git commit -m "style: format local catalog modules"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Run full Rust test suite
+        if: steps.port.outputs.conflicts != 'true'
+        run: cargo test --locked
+
+      - name: Run Clippy on all targets
+        if: steps.port.outputs.conflicts != 'true'
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Read and validate application version
+        if: steps.port.outputs.conflicts != 'true'
+        shell: bash
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          ISS_VERSION=$(grep -m1 '#define AppVersion' installer/ytm-rs.iss | cut -d'"' -f2)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Cargo version: $VERSION; installer default: $ISS_VERSION"
+          test "$VERSION" = "0.5.2"
+          test "$ISS_VERSION" = "$VERSION"
+
+      - name: Build Aeri Windows x64
+        if: steps.port.outputs.conflicts != 'true'
+        run: cargo build --release --locked
+
+      - name: Install Inno Setup
+        if: steps.port.outputs.conflicts != 'true'
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows installer
+        if: steps.port.outputs.conflicts != 'true'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:VERSION" installer\ytm-rs.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = "installer\Output\aeri-setup-$env:VERSION.exe"
+          if (!(Test-Path $installer)) { throw "Installer was not generated: $installer" }
+          if ((Get-Item $installer).Length -lt 1000000) { throw "Installer is unexpectedly small." }
+
+      - name: Build portable ZIP
+        if: steps.port.outputs.conflicts != 'true'
+        shell: pwsh
+        run: |
+          $out = "installer\Output\portable"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "target\release\ytm-rs.exe", "installer\portable.txt", "README.md", "LICENSE" $out
+          $portable = "installer\Output\aeri-portable-$env:VERSION.zip"
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f $portable -C $out ytm-rs.exe portable.txt README.md LICENSE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path $portable)) { throw "Portable package was not generated: $portable" }
+          if ((Get-Item $portable).Length -lt 1000000) { throw "Portable ZIP is unexpectedly small." }
+
+      - name: Verify package hashes and contents
+        if: steps.port.outputs.conflicts != 'true'
+        shell: pwsh
+        run: |
+          $installer = "installer\Output\aeri-setup-$env:VERSION.exe"
+          $portable = "installer\Output\aeri-portable-$env:VERSION.zip"
+          Get-FileHash $installer -Algorithm SHA256
+          Get-FileHash $portable -Algorithm SHA256
+          tar -tf $portable
+          if ($LASTEXITCODE -ne 0) { throw "Portable ZIP failed its integrity listing." }
+
+      - name: Publish a separate preview release with verified packages
+        if: steps.port.outputs.conflicts != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="aeri-0.5.2-local-catalog-${GITHUB_SHA:0:7}"
+          INSTALLER="installer/Output/aeri-setup-${VERSION}.exe"
+          PORTABLE="installer/Output/aeri-portable-${VERSION}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$INSTALLER" "$PORTABLE" --clobber
+          else
+            gh release create "$TAG" "$INSTALLER" "$PORTABLE" \
+              --target "$GITHUB_SHA" \
+              --title "Aeri 0.5.2 — Catálogo local independiente" \
+              --prerelease \
+              --notes "Versión de vista previa de Aeri 0.5.2 con catálogo offline independiente: canciones, artistas, álbumes, playlists locales, favoritos e historial. No modifica ni reemplaza el release v0.5.2 existente. Compilación Windows x64 validada mediante GitHub Actions."
+          fi
+
+      - name: Upload verified Windows packages
+        if: steps.port.outputs.conflicts != 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: aeri-0.5.2-local-catalog-windows-x64
+          path: |
+            installer/Output/aeri-setup-0.5.2.exe
+            installer/Output/aeri-portable-0.5.2.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload conflict diagnostics
+        if: steps.port.outputs.conflicts == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: local-catalog-merge-conflicts
+          path: ${{ runner.temp }}/conflict-review/**
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Mark merge conflict run as requiring resolution
+        if: steps.port.outputs.conflicts == 'true'
+        run: exit 1
