@@ -2320,14 +2320,18 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             }
 
             if view == 10 {
-                let missing = app.local_catalog.as_ref().and_then(|catalog| catalog.missing_tracks().ok()).unwrap_or_default();
                 ui.add_space(12.0);
-                ui.label(RichText::new("Los registros se conservan aunque el archivo haya cambiado de ubicación o una unidad extraíble esté desconectada. Reconecta la unidad y actualiza su carpeta; si el archivo se movió, localiza la nueva ruta para conservar su identidad en playlists e historial.").color(theme::text_dim()));
+                ui.label(RichText::new("Los registros se conservan aunque el archivo haya cambiado de ubicación o una unidad extraíble esté desconectada. Reconecta la unidad y actualiza esta lista; si el archivo se movió, localiza la nueva ruta para conservar su identidad en playlists e historial.").color(theme::text_dim()));
                 ui.add_space(8.0);
-                if missing.is_empty() {
+                if !app.local_missing_scanned || pill(ui, "Actualizar ausentes", None, false).clicked() {
+                    app.local_missing_snapshot = app.local_catalog_snapshot.iter()
+                        .filter(|track| !track.path.is_file()).cloned().collect();
+                    app.local_missing_scanned = true;
+                }
+                if app.local_missing_snapshot.is_empty() {
                     ui.label(RichText::new("No se encontraron archivos ausentes en el catálogo.").color(theme::text_dim()));
                 }
-                for track in &missing {
+                for track in &app.local_missing_snapshot {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(&track.title).font(theme::bold(14.0)).color(theme::text()));
                         ui.label(RichText::new(track.path.display().to_string()).font(theme::regular(11.5)).color(theme::text_dim()));
