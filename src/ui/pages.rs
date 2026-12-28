@@ -63,6 +63,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
             Page::Album(id) | Page::Playlist(id) => collection(app, ui, id, now),
             Page::Artist(id) => artist(app, ui, id, now),
             Page::Library(tab) => library(app, ui, *tab, now),
+            Page::LocalLibrary => library(app, ui, LibTab::OwnFiles, now),
             Page::Settings => {}
             Page::Transfer => super::transfer::page(app, ui, now),
             Page::Jam => super::jam::page(app, ui),
@@ -491,7 +492,7 @@ fn sort_options(page: &Page) -> Vec<(Sort, &'static str)> {
         Page::Library(LibTab::Songs) => (crate::tr!("ui-recently-liked"), true),
         Page::Library(LibTab::Saved) => (crate::tr!("ui-recently-added"), true),
         Page::Library(LibTab::History) => (crate::tr!("ui-recently-played"), true),
-        Page::Library(LibTab::Uploads | LibTab::OwnFiles) => (crate::tr!("ui-recently-added"), true),
+        Page::Library(LibTab::Uploads) | Page::LocalLibrary => (crate::tr!("ui-recently-added"), true),
         Page::Library(LibTab::Downloads) => (crate::tr!("ui-newest-first"), true),
         Page::Library(LibTab::Playlists | LibTab::Albums | LibTab::Artists | LibTab::Podcasts) => return vec![(Sort::Default, crate::tr!("ui-recent")), (Sort::Title, "A–Z"), (Sort::TitleDesc, "Z–A")],
         _ => return Vec::new(),
@@ -572,7 +573,7 @@ fn selectable<'a>(app: &'a App, page: &Page) -> Option<(&'a [Track], bool)> {
         Page::Library(LibTab::Saved) => app.opened(super::LIBRARY_SONGS).map(|o| (o.c.tracks.as_slice(), false)),
         Page::Library(LibTab::History) => app.history.as_deref().map(|h| (h, false)),
         Page::Library(LibTab::Uploads) => app.uploads.as_deref().map(|u| (u, false)),
-        Page::Library(LibTab::OwnFiles) => Some((app.own_files.as_slice(), false)),
+        Page::LocalLibrary => Some((app.own_files.as_slice(), false)),
         Page::Library(LibTab::Downloads) => app.downloads.as_deref().map(|d| (d, false)),
         _ => None,
     }
@@ -580,7 +581,9 @@ fn selectable<'a>(app: &'a App, page: &Page) -> Option<(&'a [Track], bool)> {
 
 /// While selecting: a bar floating over the bottom of the page with what to do with the picks.
 fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
-    if !app.selection.on(page) {
+    if !app.selection.on(page) || matches!(page, Page::LocalLibrary) {
+        // OwnFiles has filtered/sorted catalog views and its own selection toolbar below.
+        // The generic bar indexes app.own_files directly and would target the wrong songs.
         return;
     }
     let Some((tracks, own)) = selectable(app, page) else { return };
@@ -621,23 +624,47 @@ fn selection_bar(app: &mut App, ctx: &egui::Context, page: &Page, area: Rect) {
                         ui.label(RichText::new(count).font(theme::semibold(14.0)).color(theme::text()));
                         ui.add_space(10.0);
                         if !picked.is_empty() {
-                            if button(ui, crate::tr!("ui-add-playlist"), icon::LIST_PLUS, true).clicked() {
+                            if !matches!(page, Page::LocalLibrary)
+                                && button(ui, crate::tr!("ui-add-playlist"), icon::LIST_PLUS, true).clicked() {
                                 acts.push(Action::AddToPlaylist(picked.clone()));
+                            }
+                            if matches!(page, Page::LocalLibrary) {
+                                let local_ids: Vec<String> = picked.iter().filter(|track| track.id.starts_with("local:")).map(|track| track.id.clone()).collect();
+                                if !local_ids.is_empty() {
+                                    let favorite_ids: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                                        .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                                    let remove = local_ids.iter().all(|id| favorite_ids.contains(id.as_str()));
+                                    let label = if remove { "Quitar de favoritos" } else { "Añadir a favoritos" };
+                                    if button(ui, label, icon::HEART, false).clicked() {
+                                        acts.push(Action::LocalFavorite(local_ids.clone(), !remove));
+                                    }
+                                    ui.menu_button(if wide { "Calificar" } else { "★" }, |ui| {
+                                        for rating in 1..=5 {
+                                            let stars = format!("{}{}", "★".repeat(rating), "☆".repeat(5 - rating));
+                                            if ui.button(stars).clicked() {
+                                                acts.push(Action::LocalRating(local_ids.clone(), rating as u8));
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                                }
                             }
                             if own && button(ui, crate::tr!("ui-remove-playlist"), icon::LIST_MINUS, false).clicked() {
                                 acts.push(Action::RemoveFromPlaylist(app.selection.rows.iter().copied().collect()));
                             }
-                            let rate = match unlike_target {
-                                Some(target) => widgets::unlike_pill(ui, crate::tr!("ui-unlike"), wide, target),
-                                None => button(ui, crate::tr!("ui-like"), icon::HEART, false).clicked(),
-                            };
-                            if rate {
-                                acts.push(Action::LikeMany(picked.clone(), !all_liked));
+                            if !matches!(page, Page::LocalLibrary) {
+                                let rate = match unlike_target {
+                                    Some(target) => widgets::unlike_pill(ui, crate::tr!("ui-unlike"), wide, target),
+                                    None => button(ui, crate::tr!("ui-like"), icon::HEART, false).clicked(),
+                                };
+                                if rate {
+                                    acts.push(Action::LikeMany(picked.clone(), !all_liked));
+                                }
                             }
                             if button(ui, crate::tr!("ui-add-queue"), icon::LIST_MUSIC, false).clicked() {
                                 acts.extend(picked.iter().cloned().map(Action::Enqueue));
                             }
-                            if !matches!(page, Page::Library(LibTab::Downloads | LibTab::OwnFiles)) && button(ui, crate::tr!("settings-download"), icon::DOWNLOAD, false).clicked() {
+                            if !matches!(page, Page::Library(LibTab::Downloads) | Page::LocalLibrary) && button(ui, crate::tr!("settings-download"), icon::DOWNLOAD, false).clicked() {
                                 acts.push(Action::DownloadMany(None, String::new(), Some(picked.clone())));
                             }
                         }
@@ -2139,8 +2166,13 @@ fn more_link(ui: &mut Ui, label: &str) -> bool {
 // ------------------------------------------------------------------ library
 
 fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
-    page_title(ui, tr!("nav-library"));
+    if tab == LibTab::OwnFiles {
+        page_title(ui, "Música local");
+    } else {
+        page_title(ui, tr!("nav-library"));
+    }
     ui.add_space(12.0);
+    if tab != LibTab::OwnFiles {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let podcasts = app.show_podcasts;
@@ -2157,6 +2189,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
         }
     });
     ui.add_space(12.0);
+    }
     // Downloads are on this computer; the rest is the account's.
     if !app.logged_in && !matches!(tab, LibTab::Downloads | LibTab::OwnFiles) {
         ui.add_space(10.0);
@@ -2230,33 +2263,317 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             list(ui, &rows, &app.liked, up, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
         }
         LibTab::OwnFiles => {
-            ui.horizontal(|ui| {
-                if pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked() {
-                    app.import_local_files(ui.ctx());
-                }
-                if pill(ui, "Añadir carpeta", Some(icon::FOLDER_OPEN), false).clicked() {
-                    app.import_local_folder(ui.ctx());
-                }
-                if !app.own_files.is_empty() {
-                    if pill(ui, crate::tr!("ui-play"), Some(icon::PLAY), false).clicked() {
-                        app.actions.push(play_all(&app.find, &app.page, &app.own_files));
+            let view = app.local_library_view;
+            let filter = app.local_library_filter.clone();
+            let ctx = ui.ctx().clone();
+            let (mut add_files, mut add_folder, mut import_m3u, mut export_m3u, mut create_playlist) = (false, false, false, false, false);
+            ui.horizontal_wrapped(|ui| {
+                add_files = pill(ui, "Añadir archivos", Some(icon::FOLDER_OPEN), true).clicked();
+                add_folder = pill(ui, "Añadir / actualizar carpeta", Some(icon::FOLDER_OPEN), false).clicked();
+                import_m3u = pill(ui, "Importar M3U", None, false).clicked();
+                export_m3u = pill(ui, "Exportar M3U8", None, false).clicked();
+                create_playlist = pill(ui, "Nueva playlist", None, false).clicked();
+            });
+            // App methods need exclusive access; invoke them before borrowing own_files below.
+            if add_files { app.import_local_files(&ctx); }
+            if add_folder { app.import_local_folder(&ctx); }
+            if import_m3u { app.import_local_m3u(&ctx); }
+            if export_m3u { app.export_local_m3u(); }
+
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                for (index, label) in [
+                    (0, "Todas"), (1, "Favoritos"), (2, "Recientes"),
+                    (3, "Artistas"), (4, "Álbumes"), (5, "Géneros"),
+                    (6, "Años"), (7, "Carpetas"), (8, "Historial"),
+                    (9, "Playlists"), (10, "Ausentes"), (11, "Duplicados"),
+                ] {
+                    if chip(ui, label, view == index).clicked() {
+                        app.local_library_view = index;
+                        app.local_library_filter = None;
+                        app.selection.clear();
                     }
-                    if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() {
-                        app.actions.push(Action::Shuffle(app.own_files.clone()));
-                    }
-                    select_pill(ui, &mut app.selection, &app.page);
-                    find_box_right(ui, &mut app.find, &mut app.selection, &app.page, &app.own_files);
                 }
             });
+
+            if view == 11 {
+                ui.add_space(12.0);
+                ui.label(RichText::new("El análisis compara SHA-256 de archivos del mismo tamaño. Se ejecuta solo cuando lo solicitas y nunca elimina ni modifica canciones.").color(theme::text_dim()));
+                ui.add_space(8.0);
+                if pill(ui, "Analizar duplicados", None, false).clicked() {
+                    app.analyze_local_duplicates(ui.ctx());
+                }
+                let results = app.local_duplicate_results.lock().unwrap().clone();
+                if results.is_some() { app.local_duplicate_scanning = false; }
+                if app.local_duplicate_scanning {
+                    ui.label(RichText::new("Analizando archivos locales…").color(theme::text_dim()));
+                } else if let Some(groups) = results {
+                    if groups.is_empty() {
+                        ui.label(RichText::new("No se encontraron duplicados exactos.").color(theme::text_dim()));
+                    }
+                    for (index, group) in groups.iter().enumerate() {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(format!("Grupo {} · {} copias idénticas", index + 1, group.len())).font(theme::bold(14.0)).color(theme::text()));
+                        for id in group {
+                            if let Some(track) = app.local_catalog_snapshot.iter().find(|track| &track.id == id) {
+                                ui.label(format!("{} — {}", track.title, track.path.display()));
+                            }
+                        }
+                    }
+                } else {
+                    ui.label(RichText::new("Todavía no se ha ejecutado el análisis.").color(theme::text_dim()));
+                }
+                return;
+            }
+
+            if view == 10 {
+                ui.add_space(12.0);
+                ui.label(RichText::new("Los registros se conservan aunque el archivo haya cambiado de ubicación o una unidad extraíble esté desconectada. Reconecta la unidad y actualiza esta lista; si el archivo se movió, localiza la nueva ruta para conservar su identidad en playlists e historial.").color(theme::text_dim()));
+                ui.add_space(8.0);
+                let refresh_missing = pill(ui, "Actualizar ausentes", None, false).clicked();
+                if !app.local_missing_scanned || refresh_missing {
+                    app.local_missing_snapshot = app.local_catalog_snapshot.iter()
+                        .filter(|track| !track.path.is_file()).cloned().collect();
+                    app.local_missing_scanned = true;
+                }
+                if app.local_missing_snapshot.is_empty() {
+                    ui.label(RichText::new("No se encontraron archivos ausentes en el catálogo.").color(theme::text_dim()));
+                }
+                let mut relink_id = None;
+                for track in &app.local_missing_snapshot {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(&track.title).font(theme::bold(14.0)).color(theme::text()));
+                        ui.label(RichText::new(track.path.display().to_string()).font(theme::regular(11.5)).color(theme::text_dim()));
+                        if pill(ui, "Localizar archivo", None, false).clicked() {
+                            relink_id = Some(track.id.clone());
+                        }
+                    });
+                }
+                if let Some(id) = relink_id {
+                    app.relink_missing_local_track(&id);
+                }
+                return;
+            }
+
+            if view == 9 {
+                let playlists = app.local_catalog.as_ref().and_then(|catalog| catalog.playlists().ok()).unwrap_or_default();
+                ui.add_space(10.0);
+                if playlists.is_empty() {
+                    ui.label(RichText::new("Todavía no hay playlists locales. Pulsa «Nueva playlist» para crear la primera.").color(theme::text_dim()));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for playlist in &playlists {
+                        if chip(ui, &playlist.name, filter.as_deref() == Some(playlist.id.as_str())).clicked() {
+                            app.local_library_filter = Some(playlist.id.clone());
+                        }
+                    }
+                });
+                if let Some(playlist_id) = filter.as_deref()
+                    && let Some(playlist) = playlists.iter().find(|playlist| playlist.id == playlist_id)
+                {
+                        ui.add_space(12.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(&playlist.name).font(theme::bold(18.0)).color(theme::text()));
+                            if pill(ui, "Renombrar", None, false).clicked() {
+                                app.dialog = Some(super::Dialog::LocalPlaylistName { id: Some(playlist.id.clone()), name: playlist.name.clone(), track_ids: Vec::new() });
+                            }
+                            if pill(ui, "Eliminar", None, false).clicked() {
+                                app.dialog = Some(super::Dialog::ConfirmLocalPlaylistDelete { id: playlist.id.clone(), title: playlist.name.clone() });
+                            }
+                        });
+                        let entries = app.local_catalog.as_ref().and_then(|catalog| catalog.playlist_entries(&playlist.id).ok()).unwrap_or_default();
+                        let has_youtube = entries.iter().any(|entry| entry.source == crate::local_library::PlaylistSource::YouTubeMusic);
+                        let local_entry_count = entries.iter().filter(|entry| entry.source == crate::local_library::PlaylistSource::Local).count();
+                        let own_by_id: std::collections::HashMap<&str, &Track> =
+                            app.own_files.iter().map(|track| (track.id.as_str(), track)).collect();
+                        let available_local_count = entries.iter().filter(|entry| entry.source == crate::local_library::PlaylistSource::Local)
+                            .filter(|entry| own_by_id.contains_key(entry.track_id.as_str())).count();
+                        let has_missing_local = available_local_count != local_entry_count;
+                        ui.horizontal_wrapped(|ui| {
+                            if pill(ui, "Reproducir", Some(icon::PLAY), false).clicked()
+                                && local_entry_count > 0 && !has_youtube && !has_missing_local {
+                                let tracks: Vec<Track> = entries.iter()
+                                    .filter(|entry| entry.source == crate::local_library::PlaylistSource::Local)
+                                    .filter_map(|entry| own_by_id.get(entry.track_id.as_str()).map(|track| (*track).clone()))
+                                    .collect();
+                                app.actions.push(Action::PlayOffline(tracks, 0));
+                            }
+                            if has_youtube {
+                                ui.label(RichText::new("Esta lista contiene canciones de YouTube Music; la reproducción mixta aún no está conectada.").color(theme::text_dim()));
+                            }
+                            if has_missing_local {
+                                ui.label(RichText::new("Hay archivos ausentes; recupéralos antes de reproducir la playlist completa.").color(theme::text_dim()));
+                            }
+                        });
+                        ui.add_space(6.0);
+                        if entries.is_empty() {
+                            ui.label(RichText::new("Esta playlist está vacía. Selecciona canciones en otra vista y usa «Añadir a playlist».").color(theme::text_dim()));
+                        }
+                        let mut remove_position = None;
+                        let mut move_entry = None;
+                        for entry in &entries {
+                            ui.horizontal(|ui| {
+                                let title = if entry.source == crate::local_library::PlaylistSource::Local {
+                                    own_by_id.get(entry.track_id.as_str()).map(|track| track.title.as_str()).unwrap_or("Archivo no disponible")
+                                } else { "Entrada de YouTube Music" };
+                                ui.label(title);
+                                if entry.position > 0 && pill(ui, "↑", None, false).clicked() {
+                                    move_entry = Some((entry.position, entry.position - 1));
+                                }
+                                if (entry.position as usize) + 1 < entries.len() && pill(ui, "↓", None, false).clicked() {
+                                    move_entry = Some((entry.position, entry.position + 1));
+                                }
+                                if pill(ui, "Quitar", None, false).clicked() { remove_position = Some(entry.position); }
+                            });
+                        }
+                        if let Some((from, to)) = move_entry
+                            && let Some(catalog) = app.local_catalog.as_mut()
+                        {
+                            if let Err(error) = catalog.move_playlist_entry(&playlist.id, from, to) {
+                                log::warn!("reorder local playlist entry: {error:#}");
+                            }
+                        } else if let Some(position) = remove_position
+                            && let Some(catalog) = app.local_catalog.as_mut()
+                            && let Err(error) = catalog.remove_playlist_entry(&playlist.id, position)
+                        {
+                            log::warn!("remove local playlist entry: {error:#}");
+                        }
+                    }
+                return;
+            }
+
+            // Borrow the full library in the common view; allocate only for sorted/filtered views.
+            let mut visible_tracks: std::borrow::Cow<'_, [Track]> = std::borrow::Cow::Borrowed(&app.own_files);
+            if view == 1 {
+                let favorites: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                    .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                visible_tracks.to_mut().retain(|track| favorites.contains(track.id.as_str()));
+            } else if view == 2 || view == 8 {
+                let mut newest: Vec<_> = app.local_catalog_snapshot.iter()
+                    .filter(|track| view != 8 || track.last_played_ms.is_some()).collect();
+                newest.sort_by_key(|track| std::cmp::Reverse(if view == 8 {
+                    track.last_played_ms.unwrap_or(0)
+                } else { track.added_at_ms.unwrap_or(0) }));
+                let order: std::collections::HashMap<&str, usize> = newest.into_iter()
+                    .enumerate().map(|(index, track)| (track.id.as_str(), index)).collect();
+                visible_tracks.to_mut().sort_by_key(|track| order.get(track.id.as_str()).copied().unwrap_or(usize::MAX));
+                if view == 8 {
+                    visible_tracks.to_mut().retain(|track| order.contains_key(track.id.as_str()));
+                }
+            }
+            if let Some(value) = filter.as_deref()
+                && (3..=7).contains(&view)
+            {
+                    let catalog_by_id: std::collections::HashMap<&str, &crate::local_library::LocalTrack> =
+                        app.local_catalog_snapshot.iter().map(|track| (track.id.as_str(), track)).collect();
+                    visible_tracks.to_mut().retain(|track| match view {
+                        3 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.artist.as_deref() == Some(value)),
+                        4 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.album.as_deref() == Some(value)),
+                        5 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.genres.iter().any(|genre| genre == value)),
+                        6 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.year.is_some_and(|year| year.to_string() == value)),
+                        7 => catalog_by_id.get(track.id.as_str()).is_some_and(|local| local.path.parent().is_some_and(|path| path.to_string_lossy() == value)),
+                        _ => true,
+                    });
+            }
+            if create_playlist {
+                let track_ids = app.selection.rows.iter()
+                    .filter_map(|index| visible_tracks.get(*index))
+                    .map(|track| track.id.clone()).collect();
+                app.dialog = Some(super::Dialog::LocalPlaylistName { id: None, name: String::new(), track_ids });
+            }
+
+            if !app.selection.rows.is_empty() {
+                let selected_ids: Vec<String> = app.selection.rows.iter()
+                    .filter_map(|index| visible_tracks.get(*index))
+                    .map(|track| track.id.clone()).collect();
+                if !selected_ids.is_empty() {
+                    let playlists = app.local_catalog.as_ref().and_then(|catalog| catalog.playlists().ok()).unwrap_or_default();
+                    let favorite_ids: std::collections::HashSet<&str> = app.local_catalog_snapshot.iter()
+                        .filter(|track| track.favorite).map(|track| track.id.as_str()).collect();
+                    let remove_favorites = selected_ids.iter().all(|id| favorite_ids.contains(id.as_str()));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(format!("{} seleccionadas ·", selected_ids.len())).color(theme::text_dim()));
+                        if pill(ui, if remove_favorites { "Quitar de favoritos" } else { "Añadir a favoritos" }, Some(icon::HEART), false).clicked() {
+                            app.actions.push(Action::LocalFavorite(selected_ids.clone(), !remove_favorites));
+                        }
+                        ui.menu_button("Calificar", |ui| {
+                            for rating in 1..=5 {
+                                let stars = format!("{}{}", "★".repeat(rating), "☆".repeat(5 - rating));
+                                if ui.button(stars).clicked() {
+                                    app.actions.push(Action::LocalRating(selected_ids.clone(), rating as u8));
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.label(RichText::new("Añadir a playlist:").color(theme::text_dim()));
+                        for playlist in &playlists {
+                            if chip(ui, &playlist.name, false).clicked() {
+                                if let Some(catalog) = app.local_catalog.as_ref() {
+                                    for track_id in &selected_ids {
+                                        if let Err(error) = catalog.add_playlist_entry(&playlist.id, crate::local_library::PlaylistSource::Local, track_id) {
+                                            log::warn!("add track to local playlist {}: {error:#}", playlist.id);
+                                        }
+                                    }
+                                }
+                                app.selection.clear();
+                            }
+                        }
+                    });
+                }
+            }
+
+            if (3..=7).contains(&view) {
+                let mut choices = std::collections::BTreeSet::new();
+                for track in &app.local_catalog_snapshot {
+                    match view {
+                        3 => { if let Some(value) = &track.artist && !value.trim().is_empty() { choices.insert(value.clone()); } }
+                        4 => { if let Some(value) = &track.album && !value.trim().is_empty() { choices.insert(value.clone()); } }
+                        5 => { choices.extend(track.genres.iter().cloned()); }
+                        6 => { if let Some(value) = track.year { choices.insert(value.to_string()); } }
+                        7 => { if let Some(value) = track.path.parent() { choices.insert(value.to_string_lossy().into_owned()); } }
+                        _ => {}
+                    }
+                }
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if chip(ui, "Todos", filter.is_none()).clicked() {
+                        app.local_library_filter = None;
+                    }
+                    for value in choices {
+                        let selected = filter.as_deref() == Some(value.as_str());
+                        if chip(ui, &value, selected).clicked() {
+                            app.local_library_filter = Some(value);
+                        }
+                    }
+                });
+            }
             ui.add_space(8.0);
-            ui.label(RichText::new("Tu música local, independiente de YouTube Music. Los archivos se reproducen directamente desde el disco.").font(theme::regular(13.0)).color(theme::text_dim()));
+            if !visible_tracks.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    if pill(ui, crate::tr!("ui-play"), Some(icon::PLAY), false).clicked() {
+                        app.actions.push(play_all(&app.find, &app.page, &visible_tracks));
+                    }
+                    if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() {
+                        app.actions.push(Action::Shuffle(visible_tracks.to_vec()));
+                    }
+                    select_pill(ui, &mut app.selection, &app.page);
+                    find_box_right(ui, &mut app.find, &mut app.selection, &app.page, &visible_tracks);
+                });
+            }
+            ui.add_space(8.0);
+            ui.label(RichText::new("Tu música local, independiente de YouTube Music. Los archivos se reproducen directamente desde su ubicación original.").font(theme::regular(13.0)).color(theme::text_dim()));
             ui.add_space(12.0);
             if app.own_files.is_empty() {
                 ui.add_space(20.0);
                 ui.label(RichText::new("Todavía no has añadido archivos de música.").color(theme::text_dim()));
                 return;
             }
-            list(ui, &rows, &app.liked, &app.own_files, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
+            if visible_tracks.is_empty() {
+                ui.add_space(20.0);
+                ui.label(RichText::new("No hay canciones en esta vista o filtro.").color(theme::text_dim()));
+                return;
+            }
+            list(ui, &rows, &app.liked, &visible_tracks, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false, album: None }, &mut app.actions);
         }
         LibTab::Downloads => {
             if super::offline_playlists::draw(app, ui, &rows) {

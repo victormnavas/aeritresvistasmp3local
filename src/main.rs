@@ -49,6 +49,8 @@ mod locale;
 mod lookups;
 mod lyrics;
 mod lyrics_cache;
+pub mod local_library;
+pub mod local_playlist_file;
 #[cfg(target_os = "macos")]
 mod macos;
 mod m4a;

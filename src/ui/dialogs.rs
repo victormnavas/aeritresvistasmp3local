@@ -200,6 +200,24 @@ impl App {
     }
 
     fn draw_active_dialog(&mut self, ctx: &egui::Context) {
+        if let Some(Dialog::ConfirmLocalPlaylistDelete { id, title }) = &self.dialog {
+            let body = format!("¿Eliminar la playlist «{title}»? Los archivos de música originales no se modificarán.");
+            match confirm(ctx, "Eliminar playlist local", &body, "Eliminar", "Cancelar") {
+                Some(true) => {
+                    if let Some(catalog) = self.local_catalog.as_ref() {
+                        if let Err(error) = catalog.delete_playlist(id) {
+                            log::warn!("delete local playlist {id}: {error:#}");
+                        }
+                        if let Ok(snapshot) = catalog.tracks() { self.local_catalog_snapshot = snapshot; }
+                    }
+                    self.local_library_filter = None;
+                    self.dialog = None;
+                }
+                Some(false) => self.dialog = None,
+                None => {}
+            }
+            return;
+        }
         if let Some(Dialog::ConfirmClearCache) = &self.dialog {
             let body = match self.storage.known() {
                 Some(n) => crate::tr!("dialog-cache-freed-size", size = crate::cache::size_text(n)),
@@ -331,6 +349,9 @@ impl App {
         let heading = match &dialog {
             Dialog::PickPlaylist { .. } => crate::tr!("ui-add-playlist"),
             Dialog::NewPlaylist { .. } => crate::tr!("ui-new-playlist"),
+            Dialog::LocalPlaylistName { id: Some(_), .. } => "Renombrar playlist local",
+            Dialog::LocalPlaylistName { id: None, .. } => "Nueva playlist local",
+            Dialog::ConfirmLocalPlaylistDelete { .. } => "Eliminar playlist local",
             Dialog::EditPlaylist { .. } => crate::tr!("dialog-edit-playlist"),
             Dialog::ConfirmDelete { .. } => crate::tr!("dialog-delete-playlist"),
             Dialog::ConfirmDeleteUpload { .. } => crate::tr!("dialog-delete-upload"),
@@ -365,6 +386,8 @@ impl App {
             match &dialog {
                 Dialog::PickPlaylist { .. } => 0,
                 Dialog::NewPlaylist { .. } => 1,
+                Dialog::LocalPlaylistName { .. } => 11,
+                Dialog::ConfirmLocalPlaylistDelete { .. } => 12,
                 Dialog::EditPlaylist { .. } => 2,
                 Dialog::ConfirmAddDuplicates { .. } => 3,
                 Dialog::Collaborate { .. } => 5,
@@ -429,6 +452,39 @@ impl App {
                         if ok {
                             let (added, removed) = ticks.diff();
                             self.commit_playlist_picks(tracks, added, removed);
+                            done = true;
+                        }
+                        done |= cancel;
+                    }
+                    Dialog::LocalPlaylistName { id, name, track_ids } => {
+                        let field = text_field(ui, "Nombre", name, false, "Mi música");
+                        if ui.memory(|m| m.focused().is_none()) { field.request_focus(); }
+                        ui.add_space(18.0);
+                        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let label = if id.is_some() { "Guardar" } else { "Crear" };
+                        let (ok, _, cancel) = dialog_buttons(ui, label, None, !name.trim().is_empty(), accent);
+                        if (ok || enter) && !name.trim().is_empty() {
+                            if let Some(catalog) = self.local_catalog.as_ref() {
+                                let result = if let Some(playlist_id) = id.as_deref() {
+                                    catalog.rename_playlist(playlist_id, name.trim())
+                                } else {
+                                    match catalog.create_playlist(name.trim(), false) {
+                                        Ok(playlist) => {
+                                            for track_id in track_ids.iter() {
+                                                if let Err(error) = catalog.add_playlist_entry(&playlist.id, crate::local_library::PlaylistSource::Local, track_id) {
+                                                    log::warn!("add local track {track_id} to playlist {}: {error:#}", playlist.id);
+                                                }
+                                            }
+                                            self.local_library_filter = Some(playlist.id);
+                                            self.local_library_view = 9;
+                                            Ok(())
+                                        }
+                                        Err(error) => Err(error),
+                                    }
+                                };
+                                if let Err(error) = result { log::warn!("save local playlist: {error:#}"); }
+                                if let Ok(snapshot) = catalog.tracks() { self.local_catalog_snapshot = snapshot; }
+                            }
                             done = true;
                         }
                         done |= cancel;
@@ -513,7 +569,7 @@ impl App {
                     }
                     Dialog::Description { text, .. } => done = description_dialog(ui, text),
                     Dialog::ThemeUpdates(asked) => done = self.theme_updates_dialog(ui, asked, accent),
-                    Dialog::ManualLyrics(_) | Dialog::ConfirmDelete { .. } | Dialog::ConfirmDeleteUpload { .. } | Dialog::ConfirmClearCache | Dialog::ConfirmClearHistory | Dialog::ConfirmSource(_) | Dialog::ConfirmTheme(_) | Dialog::AlbumCover(_) => unreachable!("drawn on their own, above"),
+                    Dialog::ManualLyrics(_) | Dialog::ConfirmDelete { .. } | Dialog::ConfirmDeleteUpload { .. } | Dialog::ConfirmClearCache | Dialog::ConfirmClearHistory | Dialog::ConfirmSource(_) | Dialog::ConfirmTheme(_) | Dialog::ConfirmLocalPlaylistDelete { .. } | Dialog::AlbumCover(_) => unreachable!("drawn on their own, above"),
                 }
             });
         });

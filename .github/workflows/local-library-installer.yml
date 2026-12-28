@@ -1,0 +1,75 @@
+name: Local library Windows installer
+
+on:
+  push:
+    branches: [feature/local-library-catalog]
+    paths:
+      - "src/**"
+      - "assets/**"
+      - "installer/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "build.rs"
+      - ".github/workflows/local-library-installer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-library-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    name: Build Windows x64 installer and portable package
+    runs-on: windows-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v5
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Aeri
+        run: cargo build --release --locked
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q installer\ytm-rs.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "installer\Output\aeri-setup-0.5.0.exe")) {
+            throw "Expected installer was not created."
+          }
+
+      - name: Build portable package
+        shell: pwsh
+        run: |
+          $out = "installer\Output\portable"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "target\release\ytm-rs.exe", "installer\portable.txt", "README.md", "LICENSE" $out
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f "installer\Output\aeri-portable-0.5.0.zip" -C $out ytm-rs.exe portable.txt README.md LICENSE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify package files
+        shell: pwsh
+        run: |
+          Get-Item "installer\Output\aeri-setup-0.5.0.exe", "installer\Output\aeri-portable-0.5.0.zip" |
+            Format-Table Name, Length
+          if ((Get-Item "installer\Output\aeri-setup-0.5.0.exe").Length -lt 1000000) {
+            throw "Installer is unexpectedly small."
+          }
+
+      - name: Upload verified packages
+        uses: actions/upload-artifact@v5
+        with:
+          name: aeri-local-library-windows-x64
+          path: |
+            installer/Output/aeri-setup-0.5.0.exe
+            installer/Output/aeri-portable-0.5.0.zip
+          if-no-files-found: error
+          retention-days: 14
