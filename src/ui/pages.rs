@@ -2274,7 +2274,26 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 }
             }
             if let Some(value) = filter.as_deref() {
-                if view == 9 {
+                if view == 10 {
+                let missing = app.local_catalog.as_ref().and_then(|catalog| catalog.missing_tracks().ok()).unwrap_or_default();
+                ui.add_space(12.0);
+                ui.label(RichText::new("Estos registros se conservan aunque el archivo original ya no esté en su ubicación anterior. Localiza el archivo para recuperar la ruta sin perder su identidad en las playlists.").color(theme::text_dim()));
+                ui.add_space(8.0);
+                if missing.is_empty() {
+                    ui.label(RichText::new("No se encontraron archivos ausentes en el catálogo.").color(theme::text_dim()));
+                }
+                for track in &missing {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(&track.title).font(theme::bold(14.0)).color(theme::text()));
+                        ui.label(RichText::new(track.path.display().to_string()).font(theme::regular(11.5)).color(theme::text_dim()));
+                        if pill(ui, "Localizar archivo", None, false).clicked() {
+                            app.relink_missing_local_track(&track.id);
+                        }
+                    });
+                }
+                return;
+            }
+            if view == 9 {
                 let playlists = app.local_catalog.as_ref().and_then(|catalog| catalog.playlists().ok()).unwrap_or_default();
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
@@ -2399,7 +2418,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 for (index, label) in [
                     (0, "Todas"), (1, "Favoritos"), (2, "Recientes"),
                     (3, "Artistas"), (4, "Álbumes"), (5, "Géneros"),
-                    (6, "Años"), (7, "Carpetas"), (8, "Historial"), (9, "Playlists"),
+                    (6, "Años"), (7, "Carpetas"), (8, "Historial"), (9, "Playlists"), (10, "Ausentes"),
                 ] {
                     if chip(ui, label, view == index).clicked() {
                         app.local_library_view = index;
