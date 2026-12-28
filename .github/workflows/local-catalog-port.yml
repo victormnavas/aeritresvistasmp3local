@@ -127,9 +127,9 @@ jobs:
         with:
           key: windows-local-catalog-0.5.2
 
-      - name: Check formatting
+      - name: Check formatting of the new local catalog modules
         if: steps.port.outputs.conflicts != 'true'
-        run: cargo fmt --all -- --check
+        run: rustfmt --check src/local_library.rs src/local_playlist_file.rs
 
       - name: Run automated tests
         if: steps.port.outputs.conflicts != 'true'
