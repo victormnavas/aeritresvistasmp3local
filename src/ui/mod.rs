@@ -1492,8 +1492,9 @@ impl App {
         let start = start_page(&start_choice, logged_in, show_podcasts);
         // Opening on the Library asks for it below, as visiting the page does.
         let start_asks_library = matches!(start, Page::Library(LibTab::Playlists | LibTab::Albums | LibTab::Artists | LibTab::Podcasts));
+        let start_is_local = matches!(start, Page::LocalLibrary);
         if logged_in {
-            if !start_asks_library {
+            if !start_asks_library && !start_is_local {
                 backend.request(Req::Library);
             }
             backend.request(Req::Account);
