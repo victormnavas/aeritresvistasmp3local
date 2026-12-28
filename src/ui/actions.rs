@@ -191,6 +191,47 @@ impl App {
         std::thread::spawn(move || scan_local_paths_batched(paths, &result, &wake));
     }
 
+    /// Import an M3U/M3U8 playlist by scanning its referenced files in place.
+    /// No audio is copied, moved, or uploaded.
+    pub(super) fn import_local_m3u(&mut self, ctx: &egui::Context) {
+        let Some(file) = rfd::FileDialog::new()
+            .add_filter("M3U playlists", &["m3u", "m3u8"])
+            .pick_file()
+        else { return };
+        let contents = match std::fs::read_to_string(&file) {
+            Ok(contents) => contents,
+            Err(error) => {
+                log::warn!("read local playlist {}: {error}", file.display());
+                return;
+            }
+        };
+        let paths = crate::local_playlist_file::parse(&contents, &file);
+        if paths.is_empty() {
+            log::debug!("local playlist {} contains no file entries", file.display());
+            return;
+        }
+        self.scan_local_paths(paths, ctx);
+    }
+
+    /// Export the currently catalogued local tracks as an M3U8 file.
+    pub(super) fn export_local_m3u(&mut self) {
+        let Some(file) = rfd::FileDialog::new()
+            .add_filter("M3U8 playlist", &["m3u8"])
+            .set_file_name("Aeri-local-library.m3u8")
+            .save_file()
+        else { return };
+        let local_ids: std::collections::HashSet<&str> =
+            self.own_files.iter().map(|track| track.id.as_str()).collect();
+        let paths: Vec<std::path::PathBuf> = self.local_catalog_snapshot.iter()
+            .filter(|track| local_ids.contains(track.id.as_str()))
+            .map(|track| track.path.clone())
+            .collect();
+        let contents = crate::local_playlist_file::serialize(&paths, &file);
+        if let Err(error) = std::fs::write(&file, contents) {
+            log::warn!("write local playlist {}: {error}", file.display());
+        }
+    }
+
     pub(super) fn heard_like_action(&self, like: bool) -> Option<Action> {
         Some(Action::LikeHeard { like, video_id: self.playing_id()?.to_owned(), generation: self.generation })
     }
