@@ -204,6 +204,12 @@ impl App {
     /// Import every supported audio file in a chosen folder, including its subfolders.
     pub(super) fn import_local_folder(&mut self, ctx: &egui::Context) {
         let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
+        let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
+        if let Some(catalog) = self.local_catalog.as_ref() {
+            if let Err(error) = catalog.add_folder(&folder) {
+                log::warn!("register local music folder {}: {error:#}", folder.display());
+            }
+        }
         // Compare size and modification time before parsing tags. Re-selecting a registered
         // music folder therefore scans its tree but only inspects new or changed files.
         let known: std::collections::HashMap<std::path::PathBuf, (String, Option<u64>, Option<u128>)> =
@@ -266,7 +272,7 @@ impl App {
 
     /// Import an M3U/M3U8 playlist by scanning its referenced files in place.
     /// No audio is copied, moved, or uploaded.
-    pub(super) fn import_local_m3u(&mut self, ctx: &egui::Context) {
+    pub(super) fn import_local_m3u(&mut self, _ctx: &egui::Context) {
         let Some(file) = rfd::FileDialog::new()
             .add_filter("M3U playlists", &["m3u", "m3u8"])
             .pick_file()
@@ -283,7 +289,68 @@ impl App {
             log::debug!("local playlist {} contains no file entries", file.display());
             return;
         }
-        self.scan_local_paths(paths, ctx);
+        let Some(_) = self.local_catalog.as_ref() else {
+            log::warn!("cannot import local playlist: local catalog is unavailable");
+            return;
+        };
+
+        // M3U entries are intentionally handled in source order. Only existing local audio
+        // files are accepted; URLs and unsupported paths are ignored. The source files stay
+        // untouched, and repeated entries remain repeated in the resulting playlist.
+        let mut imported = Vec::with_capacity(paths.len());
+        for path in paths {
+            if !path.is_file() || !local_audio_extension(&path) {
+                continue;
+            }
+            let Some((playback, local)) = inspect_local_file(path) else {
+                continue;
+            };
+            let Some(catalog) = self.local_catalog.as_mut() else { return };
+            if let Err(error) = catalog.upsert_track(&local) {
+                log::warn!("index M3U track {}: {error:#}", local.path.display());
+                continue;
+            }
+            imported.push(playback);
+        }
+        if imported.is_empty() {
+            log::debug!("local playlist {} has no readable local audio files", file.display());
+            return;
+        }
+
+        let name = file.file_stem()
+            .filter(|name| !name.is_empty())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Lista importada".to_owned());
+        let Some(catalog) = self.local_catalog.as_ref() else { return };
+        let playlist = match catalog.create_playlist(&name, false) {
+            Ok(playlist) => playlist,
+            Err(error) => {
+                log::warn!("create imported local playlist {name}: {error:#}");
+                return;
+            }
+        };
+        for track in &imported {
+            if let Err(error) = catalog.add_playlist_entry(
+                &playlist.id,
+                crate::local_library::PlaylistSource::Local,
+                &track.id,
+            ) {
+                log::warn!("add track {} to imported playlist: {error:#}", track.id);
+            }
+        }
+        for track in imported {
+            if let Some(existing) = self.own_files.iter_mut().find(|item| item.id == track.id) {
+                *existing = track;
+            } else {
+                self.own_files.push(track);
+            }
+        }
+        if let Some(catalog) = self.local_catalog.as_ref() {
+            match catalog.tracks() {
+                Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+                Err(error) => log::warn!("refresh local catalog after M3U import: {error:#}"),
+            }
+        }
     }
 
     /// Hash same-size local files in a worker thread. Nothing is deleted or modified.
