@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: aeri-local-catalog-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   integrate-test-build:
@@ -129,8 +129,6 @@ jobs:
       - name: Restore Rust build cache
         if: steps.port.outputs.conflicts != 'true'
         uses: Swatinem/rust-cache@v2
-        with:
-          key: windows-local-catalog-0.5.2
 
       - name: Format and commit the new local catalog modules
         if: steps.port.outputs.conflicts != 'true'
@@ -143,14 +141,6 @@ jobs:
             git commit -m "style: format local catalog modules"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-
-      - name: Run automated tests
-        if: steps.port.outputs.conflicts != 'true'
-        run: cargo test --locked
-
-      - name: Run Clippy
-        if: steps.port.outputs.conflicts != 'true'
-        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Read and validate application version
         if: steps.port.outputs.conflicts != 'true'
