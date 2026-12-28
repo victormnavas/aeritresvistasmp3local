@@ -85,6 +85,20 @@ fn inspect_local_file(path: std::path::PathBuf) -> Option<(Track, crate::local_l
     Some((playback, catalog))
 }
 
+/// Preserve an existing catalog ID when a known path is re-imported or refreshed. This
+/// matters after a user relinks a missing file: its playlists must keep pointing at it.
+fn inspect_local_file_with_id(
+    path: std::path::PathBuf,
+    preferred_id: Option<String>,
+) -> Option<(Track, crate::local_library::LocalTrack)> {
+    let (mut playback, mut catalog) = inspect_local_file(path)?;
+    if let Some(id) = preferred_id {
+        playback.id = id.clone();
+        catalog.id = id;
+    }
+    Some((playback, catalog))
+}
+
 /// Keep at most two small batches waiting for the UI thread. A slow UI therefore applies
 /// back-pressure instead of allowing a large folder scan to accumulate unbounded RAM.
 fn enqueue_local_batch(
@@ -120,6 +134,7 @@ fn enqueue_local_batch(
 /// Inspect a bounded number of files at a time and hand each batch to the UI.
 fn scan_local_paths_batched(
     paths: impl IntoIterator<Item = std::path::PathBuf>,
+    known_ids: std::collections::HashMap<std::path::PathBuf, String>,
     result: &super::LocalImportQueue,
     wake: &egui::Context,
 ) {
@@ -127,13 +142,15 @@ fn scan_local_paths_batched(
     let mut paths_batch = Vec::with_capacity(BATCH_SIZE);
     let mut tracks_batch = Vec::with_capacity(BATCH_SIZE);
     for path in paths {
-        paths_batch.push(path);
+        let canonical = std::fs::canonicalize(&path).unwrap_or(path);
+        let preferred_id = known_ids.get(&canonical).cloned();
+        paths_batch.push((canonical, preferred_id));
         if paths_batch.len() == BATCH_SIZE {
-            tracks_batch.extend(paths_batch.drain(..).filter_map(inspect_local_file));
+            tracks_batch.extend(paths_batch.drain(..).filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
             enqueue_local_batch(result, wake, &mut tracks_batch);
         }
     }
-    tracks_batch.extend(paths_batch.into_iter().filter_map(inspect_local_file));
+    tracks_batch.extend(paths_batch.into_iter().filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
     enqueue_local_batch(result, wake, &mut tracks_batch);
 }
 
@@ -189,9 +206,9 @@ impl App {
         let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
         // Compare size and modification time before parsing tags. Re-selecting a registered
         // music folder therefore scans its tree but only inspects new or changed files.
-        let known: std::collections::HashMap<std::path::PathBuf, (Option<u64>, Option<u128>)> =
+        let known: std::collections::HashMap<std::path::PathBuf, (String, Option<u64>, Option<u128>)> =
             self.local_catalog_snapshot.iter().map(|track| {
-                (track.path.clone(), (track.file_size, track.modified_ns))
+                (track.path.clone(), (track.id.clone(), track.file_size, track.modified_ns))
             }).collect();
         let result = self.local_imported.clone();
         let wake = ctx.clone();
@@ -199,7 +216,7 @@ impl App {
             use std::time::UNIX_EPOCH;
             const BATCH_SIZE: usize = 64;
             let mut pending_dirs = vec![folder];
-            let mut paths_batch = Vec::with_capacity(BATCH_SIZE);
+            let mut paths_batch: Vec<(std::path::PathBuf, Option<String>)> = Vec::with_capacity(BATCH_SIZE);
             let mut tracks_batch = Vec::with_capacity(BATCH_SIZE);
             while let Some(dir) = pending_dirs.pop() {
                 let entries = match std::fs::read_dir(&dir) {
@@ -218,13 +235,15 @@ impl App {
                             let metadata = std::fs::metadata(&canonical).ok();
                             let modified_ns = metadata.as_ref().and_then(|meta| meta.modified().ok())
                                 .and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|duration| duration.as_nanos());
-                            if metadata.as_ref().is_some_and(|meta| known.get(&canonical)
-                                .is_some_and(|(size, modified)| *size == Some(meta.len()) && *modified == modified_ns)) {
+                            let known_file = known.get(&canonical);
+                            if metadata.as_ref().is_some_and(|meta| known_file
+                                .is_some_and(|(_, size, modified)| *size == Some(meta.len()) && *modified == modified_ns)) {
                                 continue;
                             }
-                            paths_batch.push(canonical);
+                            let preferred_id = known_file.map(|(id, _, _)| id.clone());
+                            paths_batch.push((canonical, preferred_id));
                             if paths_batch.len() == BATCH_SIZE {
-                                tracks_batch.extend(paths_batch.drain(..).filter_map(inspect_local_file));
+                                tracks_batch.extend(paths_batch.drain(..).filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
                                 enqueue_local_batch(&result, &wake, &mut tracks_batch);
                             }
                         }
@@ -232,15 +251,17 @@ impl App {
                     }
                 }
             }
-            tracks_batch.extend(paths_batch.into_iter().filter_map(inspect_local_file));
+            tracks_batch.extend(paths_batch.into_iter().filter_map(|(path, id)| inspect_local_file_with_id(path, id)));
             enqueue_local_batch(&result, &wake, &mut tracks_batch);
         });
     }
 
     fn scan_local_paths(&self, paths: Vec<std::path::PathBuf>, ctx: &egui::Context) {
+        let known_ids = self.local_catalog_snapshot.iter()
+            .map(|track| (track.path.clone(), track.id.clone())).collect();
         let result = self.local_imported.clone();
         let wake = ctx.clone();
-        std::thread::spawn(move || scan_local_paths_batched(paths, &result, &wake));
+        std::thread::spawn(move || scan_local_paths_batched(paths, known_ids, &result, &wake));
     }
 
     /// Import an M3U/M3U8 playlist by scanning its referenced files in place.
