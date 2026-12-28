@@ -476,6 +476,7 @@ impl App {
                                                 }
                                             }
                                             self.local_library_filter = Some(playlist.id);
+                                            self.local_library_view = 9;
                                             Ok(())
                                         }
                                         Err(error) => Err(error),
