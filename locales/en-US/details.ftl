@@ -47,3 +47,34 @@ backend-channel-not-saved = Couldn't save the channel choice
 status-another-channel = another channel
 audio-no-device = No audio output device
 audio-seek-failed = Seek failed: { $error }
+
+# Song info: verified catalogue metadata for the current recording.
+song-info-details = Details
+song-info-catalogue-failed = Couldn't look up the music details.
+song-info-no-match = No sufficiently reliable match was found.
+song-info-release-date = Release date
+song-info-release = Release
+song-info-label = Record label
+song-info-language = Language
+song-info-genres = Genres
+song-info-version = Version / disambiguation
+song-info-contributors = Additional credits
+
+song-info-role-composer = Composer
+song-info-role-lyricist = Lyricist
+song-info-role-writer = Writer
+song-info-role-producer = Producer
+song-info-role-performer = Performer
+song-info-role-arranger = Arranger
+song-info-role-engineer = Audio engineer
+song-info-role-mixing = Mixing
+song-info-role-mastering = Mastering
+song-info-role-remixer = Remixer
+
+song-info-context = Community context
+song-info-context-published = Published on Last.fm
+song-info-community-tags = Community tags
+song-info-listeners = Listeners
+song-info-playcount = Plays
+song-info-source-musicbrainz = Credits source: MusicBrainz
+song-info-source-lastfm = Context source: Last.fm

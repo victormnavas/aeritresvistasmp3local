@@ -124,3 +124,14 @@ ui-oldest-first = Oldest first
 ui-recent = Recent
 
 ui-preview-album-cover = Preview album cover
+
+ui-track = Track
+ui-description = Description
+ui-tracklist = Track list
+ui-top-songs = Top songs
+ui-discography = Discography
+song-info-explicit = Explicit
+song-info-monthly-listeners = { $count } monthly listeners
+song-info-subscribers = { $count } subscribers
+song-info-track-count = { $count } tracks · { $duration }
+song-info-audio-not-playing = Audio stream details are available while this track is playing.

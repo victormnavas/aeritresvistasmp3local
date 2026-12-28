@@ -346,8 +346,11 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
     let wide = content_wide(ui.ctx(), content);
     // Whether the title under the cover (or video) can show the quality pill beside the name.
     let title_badge = title_shows_badge(app, wide, video_mode);
-    let video_lyrics = video_mode && look.now_playing.video_lyrics && !app.no_lyrics() && wide;
-    let no_lyrics = app.no_lyrics() || (video_mode && !video_lyrics);
+    // Lyrics are a selectable right-hand panel beside video now; the legacy
+    // video_lyrics theme flag must not disable the tab or hide available lyrics.
+    // On narrow windows np_content stacks the same panel below the video.
+    let video_lyrics = video_mode && !app.no_lyrics();
+    let no_lyrics = app.no_lyrics();
     // In some themes full screen's header leaves until the pointer moves. It comes back at once, and for the keyboard too.
     let hide = look.now_playing.header_autohide && app.fullscreen;
     let moved_id = egui::Id::unique("np-pointer-moved");
@@ -558,14 +561,20 @@ fn header_extras(app: &mut App, ui: &mut Ui, full_w: f32, t: f32, alpha: f32, co
     if lyr.inner.clicked() {
         app.np_tab = if app.np_tab == NpTab::Lyrics { NpTab::Art } else { NpTab::Lyrics };
     }
-    focused |= up.has_focus() || rel.has_focus() || lyr.inner.has_focus() || com.is_some_and(|c| c.has_focus());
+    let heard = app.playing_track().cloned();
+    let info = chip(ui, crate::tr!("ui-song-info"), false);
+    if info.clicked()
+        && let Some(track) = heard.clone()
+    {
+        app.actions.push(Action::SongInfo(track));
+    }
+    focused |= up.has_focus() || rel.has_focus() || lyr.inner.has_focus() || info.has_focus() || com.is_some_and(|c| c.has_focus());
     // Sing, left of Lyrics: songs with lyrics or not.
     focused |= super::sing::chip(app, ui, compact);
     // Leftmost, and quieter than the tabs: what the audio playing is. A click opens Song info.
     // Left out where the window is too narrow for it beside the Song/Video switch (Song
     // info's Audio row still says it). The layout is where everything ends up slid out,
     // so this doesn't change as they slide.
-    let heard = app.playing_track().cloned();
     let space = if compact { 2.0 } else { 6.0 };
     // Beside the song's name instead (Settings › Appearance), not here as well, unless the
     // title can't show it (the corner layout, the info card, a hidden title).
@@ -789,17 +798,42 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
     let layout = cs.layout_in(app.fullscreen);
     let cover_side = cs.fullscreen.filter(|_| app.fullscreen).and_then(|f| f.side).unwrap_or(cs.side);
     if let Some(video) = video {
-        // Lyrics beside the video, with the video keeping the rest of the view.
-        if video_lyrics && app.np_tab == NpTab::Lyrics {
-            let share = look.now_playing.video_panel_frac.map_or(0.63, |[win, full]| if app.fullscreen { full } else { win });
+        // Video stays on the left while the selected Now Playing section occupies the right.
+        // Lyrics respect the existing "video lyrics" preference; queue and Related are
+        // available as side panels whenever their own tabs are selected.
+        let show_comments = app.np_tab == NpTab::Comments && app.show_comments;
+        let show_lyrics = video_lyrics && app.np_tab == NpTab::Lyrics;
+        let show_panel = show_lyrics || app.np_tab == NpTab::UpNext || app.np_tab == NpTab::Related || show_comments;
+        if !show_panel {
+            video_stage(app, ui, content, video, false);
+            return;
+        }
+        let wide = content.width() >= 900.0 && !portrait_layout(ui.ctx(), content);
+        let share = look.now_playing.video_panel_frac.map_or(0.63, |[win, full]| if app.fullscreen { full } else { win }).clamp(0.45, 0.78);
+        let (video_rect, panel_rect) = if wide {
             let split = content.left() + content.width() * share;
-            video_stage(app, ui, Rect::from_min_max(content.min, pos2(split - 24.0, content.bottom())), video);
-            let r = Rect::from_min_max(pos2(split, content.top()), content.max);
-            let mut rui = ui.new_child(egui::UiBuilder::new().max_rect(r));
-            rui.set_clip_rect(r.intersect(ui.clip_rect()));
-            lyrics_panel(app, &mut rui, r, now, false);
+            (
+                Rect::from_min_max(content.min, pos2(split - 12.0, content.bottom())),
+                Rect::from_min_max(pos2(split + 12.0, content.top()), content.max),
+            )
         } else {
-            video_stage(app, ui, content, video);
+            let split = content.top() + content.height() * 0.58;
+            (
+                Rect::from_min_max(content.min, pos2(content.right(), split - 8.0)),
+                Rect::from_min_max(pos2(content.left(), split + 8.0), content.max),
+            )
+        };
+        video_stage(app, ui, video_rect, video, false);
+        let mut panel_ui = ui.new_child(egui::UiBuilder::new().max_rect(panel_rect));
+        panel_ui.set_clip_rect(panel_rect.intersect(ui.clip_rect()));
+        if show_lyrics {
+            lyrics_panel(app, &mut panel_ui, panel_rect, now, false);
+        } else if app.np_tab == NpTab::Related {
+            super::related::panel(app, &mut panel_ui, now);
+        } else if show_comments {
+            super::comments::panel(app, &mut panel_ui);
+        } else {
+            super::shell::queue_list(app, &mut panel_ui, "np");
         }
         return;
     }
@@ -1799,12 +1833,12 @@ fn song_video_switch(app: &mut App, ui: &mut Ui, header: Rect) {
 }
 
 /// The video as the whole view, with Up next or Comments beside it when that's open.
-fn video_stage(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::Track) {
+fn video_stage(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::Track, side_panel: bool) {
     let frame = video_frame(app, ui.ctx(), track);
-    // Up next, Related or Comments: beside the video, or under it when there's no room.
-    let comments = app.np_tab == NpTab::Comments && app.show_comments;
-    let related = app.np_tab == NpTab::Related;
-    let side = app.np_tab == NpTab::UpNext || related || comments;
+    // Side content is laid out by np_content so it can share one consistent right-hand panel.
+    let comments = side_panel && app.np_tab == NpTab::Comments && app.show_comments;
+    let related = side_panel && app.np_tab == NpTab::Related;
+    let side = side_panel && (app.np_tab == NpTab::UpNext || related || comments);
     let queue_w = if side && content.width() > 900.0 && !portrait_layout(ui.ctx(), content) { 360.0 } else { 0.0 };
     let queue_h = if side && queue_w == 0.0 { content.height() * 0.45 } else { 0.0 };
     let stage = Rect::from_min_max(content.min, pos2(content.right() - queue_w, content.bottom() - queue_h));
@@ -2422,12 +2456,16 @@ pub(super) fn lyrics_panel(app: &mut App, ui: &mut Ui, rect: Rect, now: f64, _ce
     // The alignment is a listener preference shared by Home and Now Playing.
     let alignment = app.lyrics_alignment;
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Lyrics alignment").color(theme::text_dim()).size(12.0));
-        for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
-            if ui.selectable_label(alignment == value, label).clicked() {
-                app.lyrics_alignment = value;
-            }
-        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.menu_button("⋯", |ui| {
+                for (value, label) in [(0, "Left"), (1, "Center"), (2, "Right")] {
+                    if ui.selectable_label(alignment == value, label).clicked() {
+                        app.lyrics_alignment = value;
+                        ui.close();
+                    }
+                }
+            });
+        });
     });
     let rect = Rect::from_min_max(pos2(rect.left(), rect.top() + 26.0), rect.max);
     // Lent out for the frame rather than cloned (the drawing needs `app` mutably).

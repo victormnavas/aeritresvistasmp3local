@@ -88,6 +88,11 @@ use dev::{dev_screenshot, dev_var};
 use dialogs::text_field;
 pub use queue::Repeat;
 
+/// One playback track paired with its richer local-catalog metadata.
+type LocalImportItem = (Track, crate::local_library::LocalTrack);
+type LocalImportBatch = Vec<LocalImportItem>;
+type LocalImportQueue = Arc<std::sync::Mutex<Option<LocalImportBatch>>>;
+
 #[derive(Clone, PartialEq, Hash, Debug)]
 pub enum Page {
     Home,
@@ -97,6 +102,8 @@ pub enum Page {
     /// A Moods & genres category, by its browse params.
     Mood(String),
     Library(LibTab),
+    /// Independent on-device catalog, separate from the YouTube Music library.
+    LocalLibrary,
     Search(String),
     Album(String),
     Playlist(String),
@@ -175,7 +182,7 @@ pub(super) const START_PAGES: [(&str, Page); 12] = [
     ("podcasts", Page::Library(LibTab::Podcasts)),
     ("history", Page::Library(LibTab::History)),
     ("uploads", Page::Library(LibTab::Uploads)),
-    ("own-files", Page::Library(LibTab::OwnFiles)),
+    ("own-files", Page::LocalLibrary),
     ("downloads", Page::Library(LibTab::Downloads)),
 ];
 
@@ -183,6 +190,7 @@ fn start_page_label(page: &Page) -> String {
     match page {
         Page::Explore => crate::tr!("nav-explore").to_owned(),
         Page::Library(tab) => crate::tr!("nav-library-section", tab = tab.label()),
+        Page::LocalLibrary => "Música local".to_owned(),
         _ => crate::tr!("settings-home").to_owned(),
     }
 }
@@ -202,7 +210,7 @@ fn start_choice(saved: &str) -> Page {
 fn start_page(choice: &Page, logged_in: bool, podcasts: bool) -> Page {
     match choice {
         Page::Library(LibTab::Podcasts) if !podcasts => Page::Home,
-        Page::Library(t) if !logged_in && !matches!(*t, LibTab::Downloads | LibTab::OwnFiles) => Page::Home,
+        Page::Library(t) if !logged_in && !matches!(*t, LibTab::Downloads) => Page::Home,
         p => p.clone(),
     }
 }
@@ -316,6 +324,10 @@ pub enum Action {
     LikeHeard { like: bool, video_id: String, generation: u64 },
     /// Like (or unlike) a selection of songs.
     LikeMany(Vec<Track>, bool),
+    /// Toggle favorites in the independent local catalog, never YouTube Music likes.
+    LocalFavorite(Vec<String>, bool),
+    /// Set a five-star rating for a selection in the independent local catalog.
+    LocalRating(Vec<String>, u8),
     Dislike(Track),
     RemoveLike(Track),
     RemoveDislike(String),
@@ -406,6 +418,9 @@ enum Dialog {
     /// `query` narrows the list down to the playlists whose names have its words.
     PickPlaylist { tracks: Vec<Track>, query: String, ticks: dialogs::Ticks },
     NewPlaylist { title: String, tracks: Vec<Track> },
+    /// Create or rename a playlist in the independent local catalog.
+    LocalPlaylistName { id: Option<String>, name: String, track_ids: Vec<String> },
+    ConfirmLocalPlaylistDelete { id: String, title: String },
     /// `thumbs`: its cover now; `cover`: what Save does to it.
     EditPlaylist { id: String, title: String, description: String, privacy: Option<String>, thumbs: Vec<crate::model::Thumb>, cover: Option<NewCover> },
     ConfirmDelete { id: String, title: String },
@@ -429,8 +444,8 @@ enum Dialog {
     /// `info` until it loads; `busy` while a change is on its way; `confirm_off` asks
     /// before turning collaboration off (that removes the collaborators).
     Collaborate { id: String, info: Option<crate::ytm::Collaboration>, busy: bool, confirm_off: bool },
-    /// A song's length and credits (`track`).
-    SongInfo { track: Track, credits: SongCredits },
+    /// A song's details, plus album and artist pages loaded only after Song info is opened.
+    SongInfo { track: Track, credits: SongCredits, album: SongInfoAlbum, artist: SongInfoArtist, metadata: SongInfoMetadata, tab: SongInfoTab },
     /// An album's or playlist's description, in full under its `title`.
     Description { title: String, text: String },
     /// Manual lyrics search and local file import for a track.
@@ -443,6 +458,35 @@ enum SongCredits {
     None,
     Loading,
     Loaded(Vec<crate::ytm::Credit>),
+    Failed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SongInfoTab {
+    Song,
+    Details,
+    Album,
+    Artist,
+    Audio,
+}
+
+enum SongInfoMetadata {
+    Loading,
+    Loaded(Option<Arc<crate::song_info::SongMetadata>>),
+    Failed,
+}
+
+enum SongInfoAlbum {
+    None,
+    Loading,
+    Loaded(Arc<crate::backend::Collection>),
+    Failed,
+}
+
+enum SongInfoArtist {
+    None,
+    Loading,
+    Loaded(Arc<ArtistPage>),
     Failed,
 }
 
@@ -708,8 +752,22 @@ pub struct App {
     downloads: Option<Vec<Track>>,
     /// Files imported into the independent local music library.
     own_files: Vec<Track>,
+    /// Durable SQLite index for local files; the legacy settings snapshot remains a fallback.
+    local_catalog: Option<crate::local_library::LocalLibrary>,
+    /// Cached catalog metadata; refreshed only at startup and after an import, never per frame.
+    local_catalog_snapshot: Vec<crate::local_library::LocalTrack>,
+    /// Current local-library view: all tracks, favorites, or recently added.
+    local_library_view: usize,
+    /// Selected artist, album, genre, year, or folder within the local-library browse view.
+    local_library_filter: Option<String>,
+    /// Missing-file results are cached; disk checks run only on first view or explicit refresh.
+    local_missing_snapshot: Vec<crate::local_library::LocalTrack>,
+    local_missing_scanned: bool,
+    /// Results from an explicitly requested local duplicate scan; hashes are computed off-thread.
+    local_duplicate_results: std::sync::Arc<std::sync::Mutex<Option<Vec<Vec<String>>>>>,
+    local_duplicate_scanning: bool,
     /// Imported tracks being prepared on a worker thread.
-    local_imported: Arc<std::sync::Mutex<Option<Vec<Track>>>>,
+    local_imported: LocalImportQueue,
     /// How many of this session's saves `downloads` has (`downloads::saved_since`).
     downloads_seen: usize,
     offline_playlists: offline_playlists::Snapshots,
@@ -1080,6 +1138,11 @@ pub struct App {
     lyrics_w: f32,
     /// Lyrics line alignment: 0 left, 1 centered, 2 right.
     lyrics_alignment: u8,
+    /// Song-title and secondary-text font sizes in Now Playing's Related and Up next lists.
+    related_title_px: f32,
+    related_comment_px: f32,
+    queue_title_px: f32,
+    queue_comment_px: f32,
     /// The side Up next's width, as its left edge was last dragged to.
     queue_w: f32,
     /// Where the queue floats over the page in a narrow window, as last drawn.
@@ -1442,6 +1505,50 @@ impl App {
         };
         let hotkeys = hotkeys::State::new(backend.data_dir());
         let (pinned_a, pinned_b) = distinct_pins(pinned(get("pinned_a"), get("pinned_a_name")), pinned(get("pinned_b"), get("pinned_b_name")));
+        // Keep the old settings snapshot readable while the SQLite catalog becomes the durable index.
+        let local_catalog = match crate::local_library::LocalLibrary::open(backend.data_dir()) {
+            Ok(catalog) => Some(catalog),
+            Err(error) => {
+                log::warn!("could not open local music catalog: {error:#}");
+                None
+            }
+        };
+        // Merge the durable catalog with the legacy snapshot. SQLite contributes tracks
+        // that may have been indexed after the last JSON save; the snapshot remains a
+        // recovery source if an earlier catalog write failed.
+        let mut own_files: Vec<Track> = get("own_files")
+            .and_then(|j| serde_json::from_str::<Vec<Track>>(&j).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|track| track.id.strip_prefix("local:").is_some_and(|path| std::path::Path::new(path).is_file()))
+            .collect();
+        if let Some(catalog) = local_catalog.as_ref() {
+            match catalog.tracks() {
+                Ok(indexed) => {
+                    for local in indexed {
+                        if !std::path::Path::new(&local.path).is_file() {
+                            continue;
+                        }
+                        let track = Track {
+                            id: local.id.clone(),
+                            title: local.title,
+                            artists: local.artist.into_iter().map(|name| crate::model::Link { name, id: None }).collect(),
+                            album: local.album.map(|name| crate::model::Link { name, id: None }),
+                            duration: local.duration_seconds.map(|seconds| seconds.min(u64::from(u32::MAX)) as u32),
+                            track_nr: local.track_number.map(|number| number.min(u32::from(u16::MAX)) as u16),
+                            ..Default::default()
+                        };
+                        if let Some(existing) = own_files.iter_mut().find(|saved| saved.id == track.id) {
+                            *existing = track;
+                        } else {
+                            own_files.push(track);
+                        }
+                    }
+                }
+                Err(error) => log::warn!("could not load local music catalog: {error:#}"),
+            }
+        }
+        let local_catalog_snapshot = local_catalog.as_ref().and_then(|catalog| catalog.tracks().ok()).unwrap_or_default();
         let mut app = Self {
             song_sound: song_sound::SongSound::load(backend.data_dir()),
             backend,
@@ -1531,7 +1638,15 @@ impl App {
             history: None,
             uploads: None,
             downloads: None,
-            own_files: get("own_files").and_then(|j| serde_json::from_str::<Vec<Track>>(&j).ok()).unwrap_or_default().into_iter().filter(|track| track.id.strip_prefix("local:").is_some_and(|path| std::path::Path::new(path).is_file())).collect(),
+            own_files,
+            local_catalog,
+            local_catalog_snapshot,
+            local_library_view: 0,
+            local_library_filter: None,
+            local_missing_snapshot: Vec::new(),
+            local_missing_scanned: false,
+            local_duplicate_results: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            local_duplicate_scanning: false,
             local_imported: Default::default(),
             downloads_seen: 0,
             offline_playlists,
@@ -1800,6 +1915,10 @@ impl App {
             home_lyrics_open: false,
             lyrics_w: get("home_lyrics_width").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(420.0).clamp(300.0, 760.0),
             lyrics_alignment: get("lyrics_alignment").and_then(|v| v.parse::<u8>().ok()).filter(|v| *v <= 2).unwrap_or(1),
+            related_title_px: get("related_title_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(16.5).clamp(13.0, 20.0),
+            related_comment_px: get("related_comment_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(12.5).clamp(10.0, 16.0),
+            queue_title_px: get("queue_title_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(16.5).clamp(13.0, 20.0),
+            queue_comment_px: get("queue_comment_px").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(12.5).clamp(10.0, 16.0),
             suggested: Default::default(),
             playlist_suggestions: get("playlist_suggestions").is_none_or(|v| v == "1"),
             queue_w: shell::load_queue_w(get("queue_width")),
@@ -1867,6 +1986,30 @@ impl App {
         };
         app.queue.hide_explicit = hide_explicit;
         app.find.hide_explicit = hide_explicit;
+        // One-time, idempotent migration of still-existing files from the old JSON snapshot.
+        // Existing SQLite rows are never overwritten here, preserving genres and user ratings.
+        if let Some(catalog) = app.local_catalog.as_mut() {
+            match catalog.tracks() {
+                Ok(indexed) => {
+                    let known: HashSet<String> = indexed.into_iter().map(|track| track.id).collect();
+                    for track in &app.own_files {
+                        if !known.contains(&track.id)
+                            && let Some(local) = local_catalog_entry(track)
+                            && let Err(error) = catalog.upsert_track(&local)
+                        {
+                            log::warn!("could not migrate local track {}: {error:#}", track.id);
+                        }
+                    }
+                }
+                Err(error) => log::warn!("could not read local music catalog: {error:#}"),
+            }
+        }
+        if let Some(catalog) = app.local_catalog.as_ref() {
+            match catalog.tracks() {
+                Ok(snapshot) => app.local_catalog_snapshot = snapshot,
+                Err(error) => log::warn!("could not refresh local catalog after migration: {error:#}"),
+            }
+        }
         app.find.sorts = get("list_sorts").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
         app.request_liked(false);
         app.load_kept_downloaded();
@@ -2156,7 +2299,7 @@ impl App {
                 None
             }
             // On this computer: no request, and the files are read again on each visit.
-            Page::Library(LibTab::OwnFiles) => None,
+            Page::LocalLibrary => None,
             Page::Library(LibTab::Downloads) => {
                 self.read_downloads();
                 self.all_downloaded.clear();
@@ -2176,7 +2319,7 @@ impl App {
             Page::Library(LibTab::Uploads) => self.uploads.is_some(),
             Page::Library(LibTab::Songs) => self.opened(LIKED_MUSIC).is_some(),
             Page::Library(LibTab::Saved) => self.opened(LIBRARY_SONGS).is_some(),
-            Page::Library(LibTab::Downloads | LibTab::OwnFiles) => true,
+            Page::Library(LibTab::Downloads) | Page::LocalLibrary => true,
             Page::Library(_) => self.library.is_some(),
             _ => false,
         };
@@ -2669,11 +2812,36 @@ impl eframe::App for App {
         }
         let imported_local = self.local_imported.lock().unwrap().take();
         if let Some(tracks) = imported_local {
-            for track in tracks {
-                if !self.own_files.iter().any(|saved| saved.id == track.id) {
+            // Build the lookup once per incoming batch. Repeated linear searches made a
+            // large import quadratic as the local library grew.
+            let mut own_file_positions: HashMap<String, usize> = self.own_files.iter()
+                .enumerate().map(|(index, track)| (track.id.clone(), index)).collect();
+            for (track, entry) in tracks {
+                if let Some(catalog) = self.local_catalog.as_mut() {
+                    if let Err(error) = catalog.upsert_track(&entry) {
+                        log::warn!("could not index local track {}: {error:#}", track.id);
+                    }
+                    if let Some(folder) = entry.path.parent()
+                        && let Err(error) = catalog.add_folder(folder) {
+                        log::warn!("could not register local music folder {}: {error:#}", folder.display());
+                    }
+                }
+                if let Some(index) = own_file_positions.get(&track.id).copied() {
+                    self.own_files[index] = track;
+                } else {
+                    let index = self.own_files.len();
+                    own_file_positions.insert(track.id.clone(), index);
                     self.own_files.push(track);
                 }
             }
+            if let Some(catalog) = self.local_catalog.as_ref() {
+                match catalog.tracks() {
+                    Ok(snapshot) => self.local_catalog_snapshot = snapshot,
+                    Err(error) => log::warn!("could not refresh local catalog view: {error:#}"),
+                }
+            }
+            self.local_missing_scanned = false;
+            self.local_missing_snapshot.clear();
         }
         self.settings_file_picked(ctx, frame);
         self.poll_move_downloads(ctx, frame);
@@ -3676,6 +3844,10 @@ impl App {
         storage.set_string("np_layout", self.np_layout.to_string());
         storage.set_string("home_lyrics_width", self.lyrics_w.to_string());
         storage.set_string("lyrics_alignment", self.lyrics_alignment.to_string());
+        storage.set_string("related_title_px", self.related_title_px.to_string());
+        storage.set_string("related_comment_px", self.related_comment_px.to_string());
+        storage.set_string("queue_title_px", self.queue_title_px.to_string());
+        storage.set_string("queue_comment_px", self.queue_comment_px.to_string());
         // Background test runs leave the user's real "last song" alone unless asked, and
         // where long tracks were left.
         let test_run = std::env::var_os("YTM_BACKGROUND").is_some() && std::env::var_os("YTM_SAVE_SESSION").is_none();
@@ -3692,6 +3864,30 @@ impl App {
             storage.set_string(k, v.clone());
         }
     }
+}
+
+/// Convert the existing playback model to the independent catalog without changing
+/// playback identity or moving the original audio file.
+fn local_catalog_entry(track: &Track) -> Option<crate::local_library::LocalTrack> {
+    use std::time::UNIX_EPOCH;
+    let path = std::path::PathBuf::from(track.id.strip_prefix("local:")?);
+    let metadata = std::fs::metadata(&path).ok();
+    let modified_ns = metadata.as_ref()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos());
+    Some(crate::local_library::LocalTrack {
+        id: track.id.clone(),
+        path,
+        title: track.title.clone(),
+        artist: track.artists.first().map(|artist| artist.name.clone()),
+        album: track.album.as_ref().map(|album| album.name.clone()),
+        duration_seconds: track.duration.map(u64::from),
+        file_size: metadata.as_ref().map(|meta| meta.len()),
+        modified_ns,
+        format: track.id.rsplit('.').next().map(str::to_ascii_lowercase),
+        ..Default::default()
+    })
 }
 
 const SESSION_KEY: &str = "session";

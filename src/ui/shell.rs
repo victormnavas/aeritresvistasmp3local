@@ -771,6 +771,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
     nav(ui, icon::HOUSE, crate::tr!("settings-home"), Page::Home, p == Page::Home, &mut go_to);
     nav(ui, icon::COMPASS, crate::tr!("nav-explore"), Page::Explore, matches!(p, Page::Explore | Page::NewReleases | Page::Mood(_)), &mut go_to);
     nav(ui, icon::LIBRARY, crate::tr!("nav-library"), Page::Library(LibTab::Playlists), matches!(p, Page::Library(_)), &mut go_to);
+    nav(ui, icon::FOLDER_OPEN, "Música local", Page::LocalLibrary, p == Page::LocalLibrary, &mut go_to);
     let jam_label = match app.jam.member_count() {
         n if app.jam.active() && n > 0 => crate::tr!("jam-listening-count", count = n),
         _ => crate::tr!("nav-listen-together").to_owned(),
@@ -804,7 +805,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         if !app.logged_in {
             // The Library page asks itself (all but Downloads, which needs no account): two
             // prompts side by side would be one too many.
-            if matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads | LibTab::OwnFiles)) {
+            if matches!(&p, Page::Library(tab) if !matches!(*tab, LibTab::Downloads)) {
                 return;
             }
             // In a low window it scrolls, as the playlists do, rather than run under Settings: no
@@ -3240,6 +3241,11 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
     let picking = app.queue.sel.on;
     let start = app.queue.index.unwrap_or(0);
     // Above the list, so they stay in sight however far up it's scrolled.
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            widgets::title_size_menu(ui, &mut app.queue_title_px, &mut app.queue_comment_px);
+        });
+    });
     playing_from(app, ui);
     autoplay_toggle(ui, &mut app.autoplay, q.side_pad, crate::tr!("ui-auto-similar"));
     if app.jam.is_host() {
@@ -3258,6 +3264,10 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
     // A pick made while picking goes on `sel` once the list is done with `app.queue`; the
     // click itself is read inside, where it's borrowed.
     let mut picked_click = None;
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(egui::Id::unique("np-row-title-px"), app.queue_title_px);
+        d.insert_temp(egui::Id::unique("np-row-comment-px"), app.queue_comment_px);
+    });
     area.show(ui, |ui| {
         let accent = app.accent_color();
         // Songs played from your own playlist can come out of it, by their row.
@@ -3313,6 +3323,10 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
         if picking {
             ui.add_space(64.0);
         }
+    });
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(egui::Id::unique("np-row-title-px"), 14.5_f32);
+        d.insert_temp(egui::Id::unique("np-row-comment-px"), 12.5_f32);
     });
     if let Some((i, pick)) = picked_click {
         app.queue.sel.click(i, pick);

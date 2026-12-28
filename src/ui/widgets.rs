@@ -2107,6 +2107,22 @@ pub fn equalizer_shown(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<u64>(equalizer_id())).is_some_and(|f| f + 1 >= now)
 }
 
+/// Small, unobtrusive text-size control used by Now Playing's song lists.
+pub fn title_size_menu(ui: &mut Ui, title_size: &mut f32, comment_size: &mut f32) {
+    ui.menu_button("Aa", |ui| {
+        ui.set_min_width(210.0);
+        ui.label("Tamaño de los títulos");
+        ui.add(egui::Slider::new(title_size, 13.0..=20.0).step_by(0.5).suffix(" px"));
+        ui.add_space(4.0);
+        ui.label("Tamaño de los comentarios");
+        ui.add(egui::Slider::new(comment_size, 10.0..=16.0).step_by(0.5).suffix(" px"));
+        if ui.button("Restablecer").clicked() {
+            *title_size = 16.5;
+            *comment_size = 12.5;
+        }
+    });
+}
+
 pub struct RowOpts {
     pub number: Option<usize>,
     pub show_album: bool,
@@ -2513,7 +2529,9 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
         (_, Some(by)) => Some(by.clone()),
         (sub, _) => sub,
     };
-    let title_y = if sub.is_some() { cy - 18.0 } else { cy - 9.0 };
+    let title_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique("np-row-title-px"))).unwrap_or(16.5).clamp(13.0, 20.0);
+    let comment_px = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique("np-row-comment-px"))).unwrap_or(12.5).clamp(10.0, 16.0);
+    let title_y = if sub.is_some() { cy - (title_px * 1.2 + comment_px * 0.55 + 2.0) } else { cy - title_px * 0.6 };
     // A downloaded song is marked at the start of its second line (of its only one, with none).
     let marked = crate::downloads::is_listed(t);
     let mark_w = if marked { DOWNLOAD_MARK_W } else { 0.0 };
@@ -2521,11 +2539,11 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
     if marked {
         download_mark(ui, x, if sub.is_some() { cy + 10.0 } else { cy }, opacity);
     }
-    title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(14.5), title_col, title_room);
+    title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(title_px), title_col, title_room);
     if let Some(sub) = &sub {
         // Left out, the artists aren't linked either: "M" would find the M of "1M plays".
         let links = if o.album_artists { &[][..] } else { &t.artists[..] };
-        artist_text(ui, pos2(x + mark_w, cy + 2.0), sub, links, video_id, theme::regular(13.0), dim, title_w - mark_w, acts);
+        artist_text(ui, pos2(x + mark_w, cy + 2.0), sub, links, video_id, theme::regular(comment_px), dim, title_w - mark_w, acts);
     }
     if let Some(ax) = artist_x {
         // Its own column: the names still link, and it stops before the next column.

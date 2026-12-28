@@ -45,3 +45,34 @@ backend-channel-not-saved = No se pudo guardar la elección de canal
 status-another-channel = otro canal
 audio-no-device = Ningún dispositivo de salida de audio
 audio-seek-failed = No se pudo cambiar la posición: { $error }
+
+# Song info: verified catalogue metadata for the current recording.
+song-info-details = Detalles
+song-info-catalogue-failed = No se pudieron consultar los datos musicales.
+song-info-no-match = No se encontró una coincidencia suficientemente fiable.
+song-info-release-date = Fecha de lanzamiento
+song-info-release = Publicación
+song-info-label = Sello discográfico
+song-info-language = Idioma
+song-info-genres = Géneros
+song-info-version = Versión / aclaración
+song-info-contributors = Créditos adicionales
+
+song-info-role-composer = Composición
+song-info-role-lyricist = Letra
+song-info-role-writer = Autoría
+song-info-role-producer = Producción
+song-info-role-performer = Interpretación
+song-info-role-arranger = Arreglos
+song-info-role-engineer = Ingeniería de audio
+song-info-role-mixing = Mezcla
+song-info-role-mastering = Masterización
+song-info-role-remixer = Remezcla
+
+song-info-context = Contexto y reseña de la comunidad
+song-info-context-published = Publicado en Last.fm
+song-info-community-tags = Etiquetas de la comunidad
+song-info-listeners = Oyentes registrados
+song-info-playcount = Reproducciones registradas
+song-info-source-musicbrainz = Fuente de créditos: MusicBrainz
+song-info-source-lastfm = Fuente de contexto: Last.fm
